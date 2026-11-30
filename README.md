@@ -102,3 +102,6 @@ Hibernate só valida (`ddl-auto: validate`).
 ### Senha
 A senha do banco vem do `.env`, que está no `.gitignore`. O repositório
 guarda apenas o formato de exemplo `.env.example`.
+
+### Etapa 5: Fim da separação de domínio/entidade para lancamento
+Na etapa anterior o `Lancamento` era um record de domínio com uma entidade JPA separada e um adaptador separado. Na etapa 5 o modelo precisa de chaves estrangeiras, filtros, paginação, consultas agregadas e controle de n+1 (recursos do Spring Data/Jpa), manter a separação obrigaria fazer isso em todas as camadas, então, `Lancamento` vai virar entidade JPA igual `categoria` e `conta`.
