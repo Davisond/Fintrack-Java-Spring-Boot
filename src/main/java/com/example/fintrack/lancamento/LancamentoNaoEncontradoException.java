@@ -1,4 +1,4 @@
-package com.example.fintrack.modelo;
+package com.example.fintrack.lancamento;
 
 import java.util.UUID;
 

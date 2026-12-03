@@ -18,7 +18,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import com.example.fintrack.categoria.CategoriaNaoEncontradaException;
 import com.example.fintrack.conta.ContaNaoEncontradaException;
-import com.example.fintrack.modelo.LancamentoNaoEncontradoException;
+import com.example.fintrack.lancamento.LancamentoNaoEncontradoException;
 
 @RestControllerAdvice
 public class TratadorDeErros extends ResponseEntityExceptionHandler {

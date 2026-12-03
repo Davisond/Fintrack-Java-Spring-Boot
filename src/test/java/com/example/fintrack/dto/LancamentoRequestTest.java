@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
-import com.example.fintrack.modelo.TipoLancamento;
+import com.example.fintrack.lancamento.TipoLancamento;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;

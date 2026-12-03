@@ -3,7 +3,7 @@ package com.example.fintrack.dto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-import com.example.fintrack.modelo.TipoLancamento;
+import com.example.fintrack.lancamento.TipoLancamento;
 import com.example.fintrack.validacao.ValorMonetario;
 
 import jakarta.validation.constraints.NotBlank;

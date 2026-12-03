@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
-import com.example.fintrack.modelo.TipoLancamento;
+import com.example.fintrack.lancamento.TipoLancamento;
 
 public record LancamentoResponse(
     UUID id,
