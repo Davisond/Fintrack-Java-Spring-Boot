@@ -1,89 +1,45 @@
+# =====================================================================
+# FINTRACK: roteiro de testes da API, passo a passo
+#
+# COMO USAR
+#  1. Banco de pé (docker compose ps -> healthy) e API rodando (porta 8081).
+#  2. Execute os blocos NA ORDEM, de cima para baixo: clique em
+#     "Send Request" acima de cada "###".
+#  3. Confira o status e o corpo com a linha "ESPERADO" de cada bloco.
+#  4. Os ids são guardados automaticamente. Se fechar o VS Code no meio,
+#     recomece do passo 1.1 (os blocos dependem dos anteriores).
+# =====================================================================
+
 @host = http://localhost:8081
-
-### Listar todos (200)
-GET {{host}}/api/v1/lancamentos
+@api = {{host}}/api/v1
 
 
-### Buscar por id (troque pelo id de um item da lista)
-GET {{host}}/api/v1/lancamentos/b8eff261-1405-4506-932c-f56fa1f119f9
+# =====================================================================
+# PARTE 1: CATEGORIAS
+# =====================================================================
 
-
-### Buscar id inexistente (404)
-GET {{host}}/api/v1/lancamentos/00000000-0000-0000-0000-000000000000
-
-
-### Criar (201 + header Location)
-POST {{host}}/api/v1/lancamentos
+### 1.1 Criar categoria
+# ESPERADO: 201 e header Location. O id fica guardado em "criarCategoria".
+# @name criarCategoria
+POST {{api}}/categorias
 Content-Type: application/json
 
 {
-  "descricao": "Teste_banco_on",
-  "valor": 150.90,
-  "data": "2026-10-01",
-  "tipo": "DESPESA"
-}
-
-
-### Valor com 3 casas (400)
-POST {{host}}/api/v1/lancamentos
-Content-Type: application/json
-
-{
-  "descricao": "Teste",
-  "valor": 10.999,
-  "data": "2026-10-01",
-  "tipo": "DESPESA"
-}
-
-
-### Criar inválido, valor zero (400)
-POST {{host}}/api/v1/lancamentos
-Content-Type: application/json
-
-{
-  "descricao": "Teste",
-  "valor": 0,
-  "data": "2026-10-01",
-  "tipo": "DESPESA"
-}
-
-
-### Substituir (troque pelo id)
-PUT {{host}}/api/v1/lancamentos/ebd80c07-118e-4c00-af69-f652bcd87a17
-Content-Type: application/json
-
-{
-  "descricao": "Mercado do mês",
-  "valor": 320.00,
-  "data": "2026-10-02",
-  "tipo": "DESPESA"
-}
-
-### Remover (204)
-DELETE {{host}}/api/v1/lancamentos/9218353b-b565-48dc-b483-86d3f63dd372
-
-# ------------------------------------ C A T E G O R I A --------------------------------------------------
-
-
-### Criar categoria (201 + Location)
-POST {{host}}/api/v1/categorias
-Content-Type: application/json
-
-{
-  "nome": "Mercado",
+  "nome": "Tutorial",
   "cor": "#FF8800"
 }
 
-### Listar categorias (200)
-GET {{host}}/api/v1/categorias
+### 1.2 Listar categorias
+# ESPERADO: 200. A lista traz "Tutorial" junto das categorias de exemplo.
+GET {{api}}/categorias
 
+### 1.3 Buscar a categoria pelo id
+# ESPERADO: 200 com id, nome "Tutorial" e cor "#FF8800".
+GET {{api}}/categorias/{{criarCategoria.response.body.$.id}}
 
-### Buscar (troque pelo id)
-GET {{host}}/api/v1/categorias/6096e1c0-c63c-4d1b-ac80-5888dd714b45
-
-
-### Cor inválida (400, com o campo cor na lista erros)
-POST {{host}}/api/v1/categorias
+### 1.4 Cor em formato inválido
+# ESPERADO: 400, application/problem+json, e só o campo "cor" em "erros".
+POST {{api}}/categorias
 Content-Type: application/json
 
 {
@@ -91,40 +47,62 @@ Content-Type: application/json
   "cor": "vermelho"
 }
 
+### 1.5 Corpo vazio
+# ESPERADO: 400, com "nome" e "cor" em "erros".
+POST {{api}}/categorias
+Content-Type: application/json
 
-### Substituir (troque pelo id)
-PUT {{host}}/api/v1/categorias/6096e1c0-c63c-4d1b-ac80-5888dd714b45
+{}
+
+### 1.6 Atualizar a categoria (PUT)
+# ESPERADO: 200 com nome "Tutorial editada" e cor "#00AA55".
+PUT {{api}}/categorias/{{criarCategoria.response.body.$.id}}
 Content-Type: application/json
 
 {
-  "nome": "Supermercado",
+  "nome": "Tutorial editada",
   "cor": "#00AA55"
 }
 
+### 1.7 Buscar de novo, para confirmar que gravou no banco
+# ESPERADO: 200 com o nome "Tutorial editada".
+GET {{api}}/categorias/{{criarCategoria.response.body.$.id}}
 
-### Remover (204)
-DELETE {{host}}/api/v1/categorias/6096e1c0-c63c-4d1b-ac80-5888dd714b45
+### 1.8 Categoria inexistente
+# ESPERADO: 404 em application/problem+json, título "Categoria não encontrada".
+GET {{api}}/categorias/00000000-0000-0000-0000-000000000000
+
+### 1.9 Id que não é um UUID
+# ESPERADO: 400 no mesmo formato de erro (sem stack trace).
+GET {{api}}/categorias/abc
 
 
-### Categoria inexistente (404 no formato padrão)
-GET {{host}}/api/v1/categorias/00000000-0000-0000-0000-000000000000
+# =====================================================================
+# PARTE 2: CONTAS
+# =====================================================================
 
-# ------------------------------------ C O N T A --------------------------------------------------
-
-### Criar conta (201 + Location)
-POST {{host}}/api/v1/contas
+### 2.1 Criar conta
+# ESPERADO: 201 e header Location. O id fica guardado em "criarConta".
+# @name criarConta
+POST {{api}}/contas
 Content-Type: application/json
 
 {
-  "nome": "Conta corrente",
+  "nome": "Conta tutorial",
   "saldoInicial": 1000.00
 }
 
-### Listar contas (200)
-GET {{host}}/api/v1/contas
+### 2.2 Listar contas
+# ESPERADO: 200. A lista traz "Conta tutorial" junto da conta de exemplo.
+GET {{api}}/contas
 
-### Saldo com 3 casas (400)
-POST {{host}}/api/v1/contas
+### 2.3 Buscar a conta pelo id
+# ESPERADO: 200 com saldoInicial 1000.00.
+GET {{api}}/contas/{{criarConta.response.body.$.id}}
+
+### 2.4 Saldo com 3 casas decimais
+# ESPERADO: 400, e só o campo "saldoInicial" em "erros".
+POST {{api}}/contas
 Content-Type: application/json
 
 {
@@ -132,5 +110,224 @@ Content-Type: application/json
   "saldoInicial": 10.999
 }
 
-### Conta inexistente (404 no formato padrão)
-GET {{host}}/api/v1/contas/00000000-0000-0000-0000-000000000000
+### 2.5 Atualizar a conta (PUT)
+# ESPERADO: 200 com nome "Conta tutorial editada" e saldoInicial 500.00.
+PUT {{api}}/contas/{{criarConta.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "nome": "Conta tutorial editada",
+  "saldoInicial": 500.00
+}
+
+### 2.6 Conta inexistente
+# ESPERADO: 404, título "Conta não encontrada".
+GET {{api}}/contas/00000000-0000-0000-0000-000000000000
+
+
+# =====================================================================
+# PARTE 3: LANÇAMENTOS
+# (usam a categoria e a conta criadas nas partes 1 e 2)
+# =====================================================================
+
+### 3.1 Criar lançamento
+# ESPERADO: 201 e Location. A resposta traz contaNome "Conta tutorial editada"
+# e categoriaNome "Tutorial editada". O id fica guardado em "criarLancamento".
+# @name criarLancamento
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Farmácia",
+  "valor": 45.50,
+  "data": "2026-10-12",
+  "tipo": "DESPESA",
+  "contaId": "{{criarConta.response.body.$.id}}",
+  "categoriaId": "{{criarCategoria.response.body.$.id}}"
+}
+
+### 3.2 Listar lançamentos
+# ESPERADO: 200. O lançamento "Farmácia" aparece com os nomes da conta e da categoria.
+GET {{api}}/lancamentos
+
+### 3.3 Buscar o lançamento pelo id
+# ESPERADO: 200 com os mesmos dados do 3.1.
+GET {{api}}/lancamentos/{{criarLancamento.response.body.$.id}}
+
+### 3.4 Corpo vazio
+# ESPERADO: 400 com SEIS campos em "erros":
+# categoriaId, contaId, data, descricao, tipo, valor.
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{}
+
+### 3.5 Valor zero
+# ESPERADO: 400, e só o campo "valor" em "erros".
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Teste",
+  "valor": 0,
+  "data": "2026-10-01",
+  "tipo": "DESPESA",
+  "contaId": "{{criarConta.response.body.$.id}}",
+  "categoriaId": "{{criarCategoria.response.body.$.id}}"
+}
+
+### 3.6 Valor com 3 casas decimais
+# ESPERADO: 400, e só o campo "valor" em "erros" (validador @ValorMonetario).
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Teste",
+  "valor": 10.999,
+  "data": "2026-10-01",
+  "tipo": "DESPESA",
+  "contaId": "{{criarConta.response.body.$.id}}",
+  "categoriaId": "{{criarCategoria.response.body.$.id}}"
+}
+
+### 3.7 Data no futuro
+# ESPERADO: 400, e só o campo "data" em "erros".
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Teste",
+  "valor": 10.00,
+  "data": "2030-01-01",
+  "tipo": "DESPESA",
+  "contaId": "{{criarConta.response.body.$.id}}",
+  "categoriaId": "{{criarCategoria.response.body.$.id}}"
+}
+
+### 3.8 Tipo inexistente
+# ESPERADO: 400 no formato Problem Details (o JSON não pôde ser lido).
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Teste",
+  "valor": 10.00,
+  "data": "2026-10-01",
+  "tipo": "XYZ",
+  "contaId": "{{criarConta.response.body.$.id}}",
+  "categoriaId": "{{criarCategoria.response.body.$.id}}"
+}
+
+### 3.9 Conta inexistente
+# ESPERADO: 404, título "Conta não encontrada".
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Teste",
+  "valor": 10.00,
+  "data": "2026-10-01",
+  "tipo": "DESPESA",
+  "contaId": "00000000-0000-0000-0000-000000000000",
+  "categoriaId": "{{criarCategoria.response.body.$.id}}"
+}
+
+### 3.10 Categoria inexistente
+# ESPERADO: 404, título "Categoria não encontrada".
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Teste",
+  "valor": 10.00,
+  "data": "2026-10-01",
+  "tipo": "DESPESA",
+  "contaId": "{{criarConta.response.body.$.id}}",
+  "categoriaId": "00000000-0000-0000-0000-000000000000"
+}
+
+### 3.11 Atualizar o lançamento (PUT)
+# ESPERADO: 200 com descricao "Farmácia (editado)" e valor 99.90.
+PUT {{api}}/lancamentos/{{criarLancamento.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "descricao": "Farmácia (editado)",
+  "valor": 99.90,
+  "data": "2026-10-12",
+  "tipo": "DESPESA",
+  "contaId": "{{criarConta.response.body.$.id}}",
+  "categoriaId": "{{criarCategoria.response.body.$.id}}"
+}
+
+### 3.12 Lançamento inexistente
+# ESPERADO: 404, título "Lançamento não encontrado".
+GET {{api}}/lancamentos/00000000-0000-0000-0000-000000000000
+
+### 3.13 Id que não é um UUID
+# ESPERADO: 400 no formato Problem Details.
+GET {{api}}/lancamentos/abc
+
+
+# =====================================================================
+# PARTE 4: INTEGRIDADE E LIMPEZA
+# (a categoria e a conta do tutorial têm um lançamento ligado a elas)
+# =====================================================================
+
+### 4.1 Excluir a categoria EM USO
+# ESPERADO HOJE: 500 (o banco recusa pela chave estrangeira).
+# ESPERADO APÓS O PRÓXIMO PASSO: 409 Conflict.
+# Em ambos os casos a categoria NÃO pode ser apagada.
+DELETE {{api}}/categorias/{{criarCategoria.response.body.$.id}}
+
+### 4.2 Excluir a conta EM USO
+# ESPERADO HOJE: 500. APÓS O PRÓXIMO PASSO: 409 Conflict.
+DELETE {{api}}/contas/{{criarConta.response.body.$.id}}
+
+### 4.3 Confirmar que a categoria continua existindo
+# ESPERADO: 200 (a exclusão do 4.1 não pode ter apagado nada).
+GET {{api}}/categorias/{{criarCategoria.response.body.$.id}}
+
+### 4.4 Excluir o lançamento
+# ESPERADO: 204 (sem corpo).
+DELETE {{api}}/lancamentos/{{criarLancamento.response.body.$.id}}
+
+### 4.5 Buscar o lançamento excluído
+# ESPERADO: 404.
+GET {{api}}/lancamentos/{{criarLancamento.response.body.$.id}}
+
+### 4.6 Excluir a categoria (agora livre)
+# ESPERADO: 204.
+DELETE {{api}}/categorias/{{criarCategoria.response.body.$.id}}
+
+### 4.7 Excluir a conta (agora livre)
+# ESPERADO: 204.
+DELETE {{api}}/contas/{{criarConta.response.body.$.id}}
+
+### 4.8 Buscar a categoria excluída
+# ESPERADO: 404.
+GET {{api}}/categorias/{{criarCategoria.response.body.$.id}}
+
+### 4.9 Buscar a conta excluída
+# ESPERADO: 404.
+GET {{api}}/contas/{{criarConta.response.body.$.id}}
+
+### 4.10 Listar lançamentos
+# ESPERADO: 200 e NENHUM item "Farmácia" do tutorial. O banco voltou ao
+# estado inicial.
+GET {{api}}/lancamentos
+
+
+# =====================================================================
+# GABARITO FINAL: status esperados, na ordem
+#
+#  1.1 201 | 1.2 200 | 1.3 200 | 1.4 400 | 1.5 400 | 1.6 200 | 1.7 200
+#  1.8 404 | 1.9 400
+#  2.1 201 | 2.2 200 | 2.3 200 | 2.4 400 | 2.5 200 | 2.6 404
+#  3.1 201 | 3.2 200 | 3.3 200 | 3.4 400 | 3.5 400 | 3.6 400 | 3.7 400
+#  3.8 400 | 3.9 404 | 3.10 404 | 3.11 200 | 3.12 404 | 3.13 400
+#  4.1 500* | 4.2 500* | 4.3 200 | 4.4 204 | 4.5 404 | 4.6 204 | 4.7 204
+#  4.8 404 | 4.9 404 | 4.10 200
+#
+#  * vira 409 depois do passo "excluir em uso devolve 409".
+# =====================================================================

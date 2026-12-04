@@ -105,3 +105,11 @@ guarda apenas o formato de exemplo `.env.example`.
 
 ### Etapa 5: Fim da separação de domínio/entidade para lancamento
 Na etapa anterior o `Lancamento` era um record de domínio com uma entidade JPA separada e um adaptador separado. Na etapa 5 o modelo precisa de chaves estrangeiras, filtros, paginação, consultas agregadas e controle de n+1 (recursos do Spring Data/Jpa), manter a separação obrigaria fazer isso em todas as camadas, então, `Lancamento` vai virar entidade JPA igual `categoria` e `conta`.
+
+### Integridade: excluir item em uso devolve 409
+Categorias e contas ligadas a lançamentos não podem ser excluídas. Em vez
+de consultar "está em uso?" antes de apagar (o que deixa uma brecha entre a
+consulta e o delete), a chave estrangeira do banco é a autoridade, e a
+violação é traduzida em 409 Conflict (Problem Details) no
+`TratadorDeErros`. O `flush()` no serviço faz o erro ocorrer dentro do
+método. A mensagem técnica vai para o log; a resposta é genérica.

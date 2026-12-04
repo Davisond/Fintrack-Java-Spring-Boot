@@ -41,5 +41,6 @@ public class CategoriaServico {
     @Transactional
     public void remover(UUID id) {
         repositorio.delete(buscar(id));
+        repositorio.flush();
     }
 }

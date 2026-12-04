@@ -1,0 +1,48 @@
+package com.example.fintrack.config;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import org.springframework.stereotype.Component;
+
+import com.example.fintrack.categoria.Categoria;
+import com.example.fintrack.categoria.CategoriaServico;
+import com.example.fintrack.conta.Conta;
+import com.example.fintrack.conta.ContaServico;
+import com.example.fintrack.lancamento.LancamentoServico;
+import com.example.fintrack.lancamento.TipoLancamento;
+
+import jakarta.annotation.PostConstruct;
+
+@Component
+public class DadosDeExemplo {
+
+    private final ContaServico contas;
+    private final CategoriaServico categorias;
+    private final LancamentoServico lancamentos;
+
+    public DadosDeExemplo(ContaServico contas, CategoriaServico categorias,
+                          LancamentoServico lancamentos) {
+        this.contas = contas;
+        this.categorias = categorias;
+        this.lancamentos = lancamentos;
+    }
+
+    @PostConstruct
+    void carregar() {
+        if (!lancamentos.listar().isEmpty()) {
+            return;
+        }
+        Conta corrente = contas.criar("Conta corrente", new BigDecimal("1000.00"));
+        Categoria salario = categorias.criar("Salário", "#00AA55");
+        Categoria alimentacao = categorias.criar("Alimentação", "#FF8800");
+        Categoria moradia = categorias.criar("Moradia", "#3366CC");
+
+        lancamentos.criar("Salário", new BigDecimal("5000.00"),
+                LocalDate.of(2026, 10, 5), TipoLancamento.RECEITA, corrente.getId(), salario.getId());
+        lancamentos.criar("Mercado", new BigDecimal("150.90"),
+                LocalDate.of(2026, 10, 1), TipoLancamento.DESPESA, corrente.getId(), alimentacao.getId());
+        lancamentos.criar("Aluguel", new BigDecimal("1200.00"),
+                LocalDate.of(2026, 10, 10), TipoLancamento.DESPESA, corrente.getId(), moradia.getId());
+    }
+}

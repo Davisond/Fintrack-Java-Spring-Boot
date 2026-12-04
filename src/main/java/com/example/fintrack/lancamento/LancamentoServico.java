@@ -30,35 +30,43 @@ public class LancamentoServico {
         this.categoriaServico = categoriaServico;
     }
 
-    public List<Lancamento> listar() {
-        return repositorio.findAll(Sort.by("data").descending());
+    public List<LancamentoResponse> listar() {
+        return repositorio.findAll(Sort.by("data").descending()).stream()
+                .map(LancamentoResponse::de)
+                .toList();
     }
 
-    public Lancamento buscar(UUID id) {
-        return repositorio.findById(id)
-                .orElseThrow(() -> new LancamentoNaoEncontradoException(id));
+    public LancamentoResponse detalhar(UUID id) {
+        return LancamentoResponse.de(buscar(id));
     }
 
     @Transactional
-    public Lancamento criar(String descricao, BigDecimal valor, LocalDate data,
-                            TipoLancamento tipo, UUID contaId, UUID categoriaId) {
+    public LancamentoResponse criar(String descricao, BigDecimal valor, LocalDate data,
+                                    TipoLancamento tipo, UUID contaId, UUID categoriaId) {
         Conta conta = contaServico.buscar(contaId);
         Categoria categoria = categoriaServico.buscar(categoriaId);
-        return repositorio.save(new Lancamento(descricao, valor, data, tipo, conta, categoria));
+        Lancamento salvo = repositorio.save(
+                new Lancamento(descricao, valor, data, tipo, conta, categoria));
+        return LancamentoResponse.de(salvo);
     }
 
     @Transactional
-    public Lancamento atualizar(UUID id, String descricao, BigDecimal valor, LocalDate data,
-                                TipoLancamento tipo, UUID contaId, UUID categoriaId) {
+    public LancamentoResponse atualizar(UUID id, String descricao, BigDecimal valor, LocalDate data,
+                                        TipoLancamento tipo, UUID contaId, UUID categoriaId) {
         Lancamento lancamento = buscar(id);
         Conta conta = contaServico.buscar(contaId);
         Categoria categoria = categoriaServico.buscar(categoriaId);
         lancamento.atualizar(descricao, valor, data, tipo, conta, categoria);
-        return lancamento;
+        return LancamentoResponse.de(lancamento);
     }
 
     @Transactional
     public void remover(UUID id) {
         repositorio.delete(buscar(id));
+    }
+
+    private Lancamento buscar(UUID id) {
+        return repositorio.findById(id)
+                .orElseThrow(() -> new LancamentoNaoEncontradoException(id));
     }
 }
