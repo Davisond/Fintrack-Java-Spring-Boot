@@ -1,0 +1,22 @@
+package com.example.fintrack.lancamento;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+
+import com.example.fintrack.comum.ParametroInvalidoException;
+
+class LancamentoServicoPesquisaTest {
+
+    private final LancamentoServico servico = new LancamentoServico(null, null, null);
+
+    @Test
+    void rejeitaOrdenacaoPorCampoNaoPermitido() {
+        var filtro = new FiltroLancamento(null, null, null, null, null);
+        var pagina = PageRequest.of(0, 10, Sort.by("conta.saldoInicial"));
+
+        assertThrows(ParametroInvalidoException.class, () -> servico.pesquisar(filtro, pagina));
+    }
+}

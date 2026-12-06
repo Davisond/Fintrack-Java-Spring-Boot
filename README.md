@@ -113,3 +113,12 @@ consulta e o delete), a chave estrangeira do banco é a autoridade, e a
 violação é traduzida em 409 Conflict (Problem Details) no
 `TratadorDeErros`. O `flush()` no serviço faz o erro ocorrer dentro do
 método. A mensagem técnica vai para o log; a resposta é genérica.
+
+### Filtros e paginação
+`GET /api/v1/lancamentos` aceita `contaId`, `categoriaId`, `tipo`, `de` e
+`ate` (opcionais, combináveis) e `page`, `size` (máximo 100) e `sort`. Os
+filtros usam uma `Specification` que só inclui no WHERE os filtros
+preenchidos. A resposta é um `PaginaResponse` (contrato próprio, em vez de
+serializar o `Page` do Spring). A ordenação só aceita campos conhecidos
+(`data`, `valor`, `descricao`, `tipo`), para um campo inválido virar 400 e
+não 500.

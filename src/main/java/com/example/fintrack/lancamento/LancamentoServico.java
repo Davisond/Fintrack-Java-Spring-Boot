@@ -2,10 +2,7 @@ package com.example.fintrack.lancamento;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
-
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,6 +10,13 @@ import com.example.fintrack.categoria.Categoria;
 import com.example.fintrack.categoria.CategoriaServico;
 import com.example.fintrack.conta.Conta;
 import com.example.fintrack.conta.ContaServico;
+import java.util.Set;
+
+import org.springframework.data.domain.Pageable;
+
+import com.example.fintrack.comum.PaginaResponse;
+import com.example.fintrack.comum.ParametroInvalidoException;
+
 
 @Service
 @Transactional(readOnly = true)
@@ -21,6 +25,7 @@ public class LancamentoServico {
     private final LancamentoRepository repositorio;
     private final ContaServico contaServico;
     private final CategoriaServico categoriaServico;
+    private static final Set<String> CAMPOS_ORDENAVEIS = Set.of("data", "valor", "descricao", "tipo");
 
     public LancamentoServico(LancamentoRepository repositorio,
                              ContaServico contaServico,
@@ -30,10 +35,20 @@ public class LancamentoServico {
         this.categoriaServico = categoriaServico;
     }
 
-    public List<LancamentoResponse> listar() {
-        return repositorio.findAll(Sort.by("data").descending()).stream()
-                .map(LancamentoResponse::de)
-                .toList();
+    public PaginaResponse<LancamentoResponse> pesquisar(FiltroLancamento filtro, Pageable pageable) {
+        pageable.getSort().forEach(ordem -> {
+            if (!CAMPOS_ORDENAVEIS.contains(ordem.getProperty())) {
+                throw new ParametroInvalidoException("Campo de ordenação inválido: "
+                        + ordem.getProperty() + ". Permitidos: " + CAMPOS_ORDENAVEIS);
+            }
+        });
+        return PaginaResponse.de(
+                repositorio.findAll(LancamentoSpecs.comFiltro(filtro), pageable),
+                LancamentoResponse::de);
+    }
+
+    public boolean temLancamentos() {
+        return repositorio.count() > 0;
     }
 
     public LancamentoResponse detalhar(UUID id) {

@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
-
+import com.example.fintrack.comum.ParametroInvalidoException;
 import com.example.fintrack.categoria.CategoriaNaoEncontradaException;
 import com.example.fintrack.conta.ContaNaoEncontradaException;
 import com.example.fintrack.lancamento.LancamentoNaoEncontradoException;
@@ -87,6 +87,14 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
                 HttpStatus.CONFLICT,
                 "Operação não permitida: o registro está em uso por outros dados.");
         problema.setTitle("Conflito de integridade");
+        return problema;
+    }
+
+        @ExceptionHandler(ParametroInvalidoException.class)
+    public ProblemDetail parametroInvalido(ParametroInvalidoException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST, ex.getMessage());
+        problema.setTitle("Parâmetro inválido");
         return problema;
     }
 

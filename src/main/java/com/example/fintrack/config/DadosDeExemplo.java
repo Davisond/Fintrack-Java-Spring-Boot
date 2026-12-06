@@ -30,7 +30,7 @@ public class DadosDeExemplo {
 
     @PostConstruct
     void carregar() {
-        if (!lancamentos.listar().isEmpty()) {
+        if (!lancamentos.temLancamentos()) {
             return;
         }
         Conta corrente = contas.criar("Conta corrente", new BigDecimal("1000.00"));

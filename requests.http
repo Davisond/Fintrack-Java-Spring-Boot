@@ -317,6 +317,71 @@ GET {{api}}/contas/{{criarConta.response.body.$.id}}
 # estado inicial.
 GET {{api}}/lancamentos
 
+# =====================================================================
+# PARTE 5: FILTROS E PAGINAÇÃO (usa os dados de exemplo)
+# =====================================================================
+
+### 5.1 Listar sem parâmetros
+# ESPERADO: 200. Objeto com "conteudo" (lista), "pagina" 0, "tamanho" 20,
+# "totalElementos", "totalPaginas". Ordenado por data, da mais recente.
+GET {{api}}/lancamentos
+
+### 5.2 Página de 2 itens
+# ESPERADO: 200, "conteudo" com no máximo 2 itens e "tamanho" 2.
+GET {{api}}/lancamentos?page=0&size=2
+
+### 5.3 Segunda página
+# ESPERADO: 200, outros itens (a página 1 de tamanho 2).
+GET {{api}}/lancamentos?page=1&size=2
+
+### 5.4 Tamanho acima do limite
+# ESPERADO: 200 com "tamanho": 100 (o 1000 pedido foi limitado).
+GET {{api}}/lancamentos?size=1000
+
+### 5.5 Só despesas
+# ESPERADO: 200, todos com "tipo": "DESPESA".
+GET {{api}}/lancamentos?tipo=DESPESA
+
+### 5.6 Só receitas
+# ESPERADO: 200, todos com "tipo": "RECEITA".
+GET {{api}}/lancamentos?tipo=RECEITA
+
+### 5.7 Intervalo de datas (inclusivo)
+# ESPERADO: 200, só lançamentos de 2026-10-01 a 2026-10-05.
+GET {{api}}/lancamentos?de=2026-10-01&ate=2026-10-05
+
+### 5.8 Despesas de outubro, mais caras primeiro
+# ESPERADO: 200, DESPESA, em ordem decrescente de valor.
+GET {{api}}/lancamentos?tipo=DESPESA&de=2026-10-01&ate=2026-10-31&sort=valor,desc
+
+### 5.9 Pegar uma conta e uma categoria
+# @name listaContas
+GET {{api}}/contas
+
+###
+# @name listaCategorias
+GET {{api}}/categorias
+
+### 5.10 Filtrar por conta e por categoria
+# ESPERADO: 200, só lançamentos dessa conta e dessa categoria.
+GET {{api}}/lancamentos?contaId={{listaContas.response.body.$[0].id}}&categoriaId={{listaCategorias.response.body.$[0].id}}
+
+### 5.11 Filtro sem resultado
+# ESPERADO: 200 com "conteudo": [] e "totalElementos": 0 (não é erro).
+GET {{api}}/lancamentos?de=2000-01-01&ate=2000-01-31
+
+### 5.12 Ordenar por campo não permitido
+# ESPERADO: 400, título "Parâmetro inválido".
+GET {{api}}/lancamentos?sort=conta.saldoInicial
+
+### 5.13 Data em formato inválido
+# ESPERADO: 400 no formato Problem Details.
+GET {{api}}/lancamentos?de=ontem
+
+### 5.14 Tipo inexistente
+# ESPERADO: 400 no formato Problem Details.
+GET {{api}}/lancamentos?tipo=XYZ
+
 
 # =====================================================================
 # GABARITO FINAL: status esperados, na ordem
