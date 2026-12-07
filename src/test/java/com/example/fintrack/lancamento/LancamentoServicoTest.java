@@ -133,7 +133,7 @@ class LancamentoServicoTest {
         assertThatThrownBy(() -> servico.remover(id))
                 .isInstanceOf(LancamentoNaoEncontradoException.class);
 
-        verify(repositorio, never()).delete(any());
+        verify(repositorio, never()).delete(any(Lancamento.class));
     }
 
     @Test

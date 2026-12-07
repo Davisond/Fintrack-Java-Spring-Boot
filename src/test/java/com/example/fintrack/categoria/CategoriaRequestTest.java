@@ -1,4 +1,4 @@
-package categoria;
+package com.example.fintrack.categoria;
 
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-
-import com.example.fintrack.categoria.CategoriaRequest;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
