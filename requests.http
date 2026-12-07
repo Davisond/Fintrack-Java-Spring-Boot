@@ -382,7 +382,6 @@ GET {{api}}/lancamentos?de=ontem
 # ESPERADO: 400 no formato Problem Details.
 GET {{api}}/lancamentos?tipo=XYZ
 
-
 # =====================================================================
 # GABARITO FINAL: status esperados, na ordem
 #

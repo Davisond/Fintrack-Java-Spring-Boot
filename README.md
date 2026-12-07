@@ -103,7 +103,7 @@ Hibernate só valida (`ddl-auto: validate`).
 A senha do banco vem do `.env`, que está no `.gitignore`. O repositório
 guarda apenas o formato de exemplo `.env.example`.
 
-### Etapa 5: Fim da separação de domínio/entidade para lancamento
+## Etapa 5: Fim da separação de domínio/entidade para lancamento
 Na etapa anterior o `Lancamento` era um record de domínio com uma entidade JPA separada e um adaptador separado. Na etapa 5 o modelo precisa de chaves estrangeiras, filtros, paginação, consultas agregadas e controle de n+1 (recursos do Spring Data/Jpa), manter a separação obrigaria fazer isso em todas as camadas, então, `Lancamento` vai virar entidade JPA igual `categoria` e `conta`.
 
 ### Integridade: excluir item em uso devolve 409
@@ -122,3 +122,13 @@ preenchidos. A resposta é um `PaginaResponse` (contrato próprio, em vez de
 serializar o `Page` do Spring). A ordenação só aceita campos conhecidos
 (`data`, `valor`, `descricao`, `tipo`), para um campo inválido virar 400 e
 não 500.
+
+### Problema N+1
+Com `conta` e `categoria` em `LAZY`, listar 20 lançamentos (cada um com uma
+categoria diferente) gerou 23 consultas: 1 para os lançamentos, 1 de count e
+uma para cada conta/categoria lida ao montar o DTO (1 de conta, 20 de
+categoria). Correção: `@EntityGraph` nos métodos `findAll(spec, pageable)` e
+`findById` do `LancamentoRepository`, que traz conta e categoria no mesmo
+SELECT (join). Depois: 2 consultas (o select com join e o count).
+O `LAZY` continua sendo o padrão das entidades; o join é pedido apenas nas
+consultas que precisam do dado.
