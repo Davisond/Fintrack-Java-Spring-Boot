@@ -21,6 +21,8 @@ import com.example.fintrack.categoria.CategoriaRepository;
 import com.example.fintrack.conta.Conta;
 import com.example.fintrack.conta.ContaRepository;
 
+import jakarta.persistence.EntityManager;
+
 @DataJpaTest
 @Import(TestcontainersConfig.class)
 class LancamentoRepositoryTest {
@@ -36,6 +38,9 @@ class LancamentoRepositoryTest {
 
     @Autowired
     private CategoriaRepository categorias;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private Conta corrente;
     private Conta cartao;
@@ -121,6 +126,18 @@ class LancamentoRepositoryTest {
     void mesSemLancamentosNaoDeveTerTotais() {
         assertThat(lancamentos.totaisPorTipo(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
                 .isEmpty();
+    }
+
+    @Test
+    void deveExistirIndicePorContaEDataNaTabelaDeLancamento() {
+        List<?> definicoes = entityManager.createNativeQuery("""
+                select indexdef from pg_indexes
+                 where tablename = 'lancamento'
+                   and indexname = 'idx_lancamento_conta_data'
+                """).getResultList();
+
+        assertThat(definicoes).singleElement().asString()
+                .contains("(conta_id, data)");
     }
 
     private void lancar(String descricao, String valor, LocalDate data, TipoLancamento tipo,
