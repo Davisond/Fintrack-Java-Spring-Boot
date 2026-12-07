@@ -148,3 +148,26 @@ fica desatualizado e não pode ser editado pela API (o `ContaRequest` não tem
 esse campo). Os totais por conta e tipo vêm de uma única consulta agrupada
 (`SUM ... GROUP BY`), de modo que listar N contas custa 2 consultas, e não
 N+1. Conferido contra o mesmo cálculo em SQL puro.
+
+### Índice `idx_lancamento_conta_data` (V5)
+Índice em `lancamento (conta_id, data)`. Acelera a consulta mais comum da
+API: lançamentos de uma conta em um período, ordenados por data
+(`GET /lancamentos?contaId=&de=&ate=`) e o filtro por conta do cálculo de
+saldo. O PostgreSQL não indexa chaves estrangeiras automaticamente, então
+sem ele a consulta lia a tabela inteira. A ordem importa: `conta_id`
+(igualdade) antes de `data` (intervalo e ordenação). Medido com
+`EXPLAIN (ANALYZE)` sobre 200 mil lançamentos em 20 contas:
+
+| | Antes (sem índice) | Depois (com índice) |
+|---|---|---|
+| Estratégia | `Parallel Seq Scan` + `Sort` + `Gather Merge` | `Index Scan Backward` |
+| Linhas lidas da tabela | ~200 mil (descartou ~99,9 mil por worker) | 20 |
+| Custo estimado | 5549,91 | 93,11 |
+| Execution Time | 909,233 ms | 0,055 ms |
+
+A medição "antes" inclui ~830 ms de inicialização do worker paralelo (na
+primeira execução, com cache frio); a varredura em si levou cerca de 6 ms
+por worker. Mesmo descontando isso, o plano com índice lê só as 20 linhas
+pedidas, já em ordem decrescente de data (`Index Scan Backward`), sem
+precisar ordenar. O custo do índice: um pouco mais de espaço e de trabalho
+a cada escrita em `lancamento`.

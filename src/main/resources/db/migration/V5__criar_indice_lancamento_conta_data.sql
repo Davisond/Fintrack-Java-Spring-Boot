@@ -1,0 +1,1 @@
+CREATE INDEX idx_lancamento_conta_data ON lancamento (conta_id, data);
