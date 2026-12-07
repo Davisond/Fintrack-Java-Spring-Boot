@@ -103,7 +103,17 @@ Hibernate só valida (`ddl-auto: validate`).
 A senha do banco vem do `.env`, que está no `.gitignore`. O repositório
 guarda apenas o formato de exemplo `.env.example`.
 
-## Etapa 5: Fim da separação de domínio/entidade para lancamento
+## Etapa 5: relacionamentos, consultas e paginação
+
+Endpoints (todos sob `/api/v1`):
+- `/categorias`, `/contas`, `/lancamentos`: CRUD (excluir item em uso devolve 409)
+- `GET /lancamentos?contaId=&categoriaId=&tipo=&de=&ate=&page=&size=&sort=`
+- `GET /relatorios/mensal?ano=&mes=`
+- `GET /contas` e `GET /contas/{id}` incluem o `saldoAtual` calculado
+
+Migrations: V1 (lancamento), V2 (categoria), V3 (conta), V4 (chaves
+estrangeiras, com migração dos dados existentes) e V5 (índice).
+
 Na etapa anterior o `Lancamento` era um record de domínio com uma entidade JPA separada e um adaptador separado. Na etapa 5 o modelo precisa de chaves estrangeiras, filtros, paginação, consultas agregadas e controle de n+1 (recursos do Spring Data/Jpa), manter a separação obrigaria fazer isso em todas as camadas, então, `Lancamento` vai virar entidade JPA igual `categoria` e `conta`.
 
 ### Integridade: excluir item em uso devolve 409
