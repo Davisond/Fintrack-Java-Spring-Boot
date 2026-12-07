@@ -407,3 +407,83 @@ GET {{api}}/relatorios/mensal?ano=2026
 # ESPERADO: 400 no formato Problem Details.
 GET {{api}}/relatorios/mensal?ano=abc&mes=10
 
+# =====================================================================
+# PARTE 7: SALDO DA CONTA (calculado, nunca editável)
+# =====================================================================
+
+### 7.1 Listar contas com saldo
+# ESPERADO: 200. Cada conta traz "saldoInicial" e "saldoAtual".
+GET {{api}}/contas
+
+### 7.2 Criar uma conta com saldo inicial de 100.00
+# ESPERADO: 201, saldoInicial 100.00 e saldoAtual 100.00 (sem lançamentos).
+# @name contaSaldo
+POST {{api}}/contas
+Content-Type: application/json
+
+{
+  "nome": "Conta do saldo",
+  "saldoInicial": 100.00
+}
+
+### 7.3 Lançar uma receita de 50.00 nessa conta
+# ESPERADO: 201.
+# @name receitaSaldo
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Receita do saldo",
+  "valor": 50.00,
+  "data": "2026-10-15",
+  "tipo": "RECEITA",
+  "contaId": "{{contaSaldo.response.body.$.id}}",
+  "categoriaId": "{{listaCategorias.response.body.$[0].id}}"
+}
+
+### 7.4 Lançar uma despesa de 30.00 nessa conta
+# ESPERADO: 201.
+# @name despesaSaldo
+POST {{api}}/lancamentos
+Content-Type: application/json
+
+{
+  "descricao": "Despesa do saldo",
+  "valor": 30.00,
+  "data": "2026-10-16",
+  "tipo": "DESPESA",
+  "contaId": "{{contaSaldo.response.body.$.id}}",
+  "categoriaId": "{{listaCategorias.response.body.$[0].id}}"
+}
+
+### 7.5 Conferir o saldo
+# ESPERADO: 200, saldoInicial 100.00 e saldoAtual 120.00 (100 + 50 - 30).
+GET {{api}}/contas/{{contaSaldo.response.body.$.id}}
+
+### 7.6 Tentar editar o saldo atual pela API
+# ESPERADO: 200 com saldoInicial 200.00 e saldoAtual 220.00 (200 + 50 - 30).
+# O campo "saldoAtual" enviado (999999) é IGNORADO: o valor sempre é calculado.
+# (Se a API recusar o campo desconhecido com 400, também prova que não é editável.)
+PUT {{api}}/contas/{{contaSaldo.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "nome": "Conta do saldo",
+  "saldoInicial": 200.00,
+  "saldoAtual": 999999.00
+}
+
+### 7.7 Listar de novo
+# ESPERADO: 200, e "Conta do saldo" aparece com saldoAtual 220.00.
+GET {{api}}/contas
+
+### 7.8 Limpeza: apagar os dois lançamentos
+# ESPERADO: 204 em cada um.
+DELETE {{api}}/lancamentos/{{receitaSaldo.response.body.$.id}}
+
+###
+DELETE {{api}}/lancamentos/{{despesaSaldo.response.body.$.id}}
+
+### 7.9 Limpeza: apagar a conta
+# ESPERADO: 204.
+DELETE {{api}}/contas/{{contaSaldo.response.body.$.id}}

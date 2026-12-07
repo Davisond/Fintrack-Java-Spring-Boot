@@ -3,9 +3,9 @@ package com.example.fintrack.conta;
 import java.math.BigDecimal;
 import java.util.UUID;
 
-public record ContaResponse(UUID id, String nome, BigDecimal saldoInicial) {
+public record ContaResponse(UUID id, String nome, BigDecimal saldoInicial, BigDecimal saldoAtual) {
 
-    public static ContaResponse de(Conta conta) {
-        return new ContaResponse(conta.getId(), conta.getNome(), conta.getSaldoInicial());
+    static ContaResponse de(Conta conta, BigDecimal saldoAtual) {
+        return new ContaResponse(conta.getId(), conta.getNome(), conta.getSaldoInicial(), saldoAtual);
     }
 }

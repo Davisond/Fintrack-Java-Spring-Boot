@@ -31,19 +31,17 @@ public class ContaController {
 
     @GetMapping
     public List<ContaResponse> listar() {
-        return servico.listar().stream()
-                .map(ContaResponse::de)
-                .toList();
+        return servico.listarComSaldo();
     }
 
     @GetMapping("/{id}")
     public ContaResponse buscar(@PathVariable UUID id) {
-        return ContaResponse.de(servico.buscar(id));
+        return servico.detalhar(id);
     }
 
     @PostMapping
     public ResponseEntity<ContaResponse> criar(@Valid @RequestBody ContaRequest request) {
-        ContaResponse criada = ContaResponse.de(servico.criar(request.nome(), request.saldoInicial()));
+        ContaResponse criada = servico.criar(request.nome(), request.saldoInicial());
         URI local = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(criada.id())
@@ -53,7 +51,7 @@ public class ContaController {
 
     @PutMapping("/{id}")
     public ContaResponse atualizar(@PathVariable UUID id, @Valid @RequestBody ContaRequest request) {
-        return ContaResponse.de(servico.atualizar(id, request.nome(), request.saldoInicial()));
+        return servico.atualizar(id, request.nome(), request.saldoInicial());
     }
 
     @DeleteMapping("/{id}")

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 import com.example.fintrack.categoria.Categoria;
 import com.example.fintrack.categoria.CategoriaServico;
-import com.example.fintrack.conta.Conta;
+import com.example.fintrack.conta.ContaResponse;
 import com.example.fintrack.conta.ContaServico;
 import com.example.fintrack.lancamento.LancamentoServico;
 import com.example.fintrack.lancamento.TipoLancamento;
@@ -33,16 +33,15 @@ public class DadosDeExemplo {
         if (!lancamentos.temLancamentos()) {
             return;
         }
-        Conta corrente = contas.criar("Conta corrente", new BigDecimal("1000.00"));
-        Categoria salario = categorias.criar("Salário", "#00AA55");
+        ContaResponse corrente = contas.criar("Conta corrente", new BigDecimal("1000.00"));        Categoria salario = categorias.criar("Salário", "#00AA55");
         Categoria alimentacao = categorias.criar("Alimentação", "#FF8800");
         Categoria moradia = categorias.criar("Moradia", "#3366CC");
 
         lancamentos.criar("Salário", new BigDecimal("5000.00"),
-                LocalDate.of(2026, 10, 5), TipoLancamento.RECEITA, corrente.getId(), salario.getId());
+                LocalDate.of(2026, 10, 5), TipoLancamento.RECEITA, corrente.id(), salario.getId());
         lancamentos.criar("Mercado", new BigDecimal("150.90"),
-                LocalDate.of(2026, 10, 1), TipoLancamento.DESPESA, corrente.getId(), alimentacao.getId());
+                LocalDate.of(2026, 10, 1), TipoLancamento.DESPESA, corrente.id(), alimentacao.getId());
         lancamentos.criar("Aluguel", new BigDecimal("1200.00"),
-                LocalDate.of(2026, 10, 10), TipoLancamento.DESPESA, corrente.getId(), moradia.getId());
+                LocalDate.of(2026, 10, 10), TipoLancamento.DESPESA, corrente.id(), moradia.getId());
     }
 }

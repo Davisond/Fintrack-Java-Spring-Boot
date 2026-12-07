@@ -1,0 +1,57 @@
+package com.example.fintrack.conta;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.example.fintrack.lancamento.TipoLancamento;
+
+class ContaServicoTest {
+
+    private record Movimento(TipoLancamento tipo, BigDecimal total) implements MovimentoPorConta {
+
+        @Override
+        public UUID getContaId() {
+            return null;
+        }
+
+        @Override
+        public TipoLancamento getTipo() {
+            return tipo;
+        }
+
+        @Override
+        public BigDecimal getTotal() {
+            return total;
+        }
+    }
+
+    @Test
+    void semMovimentosOSaldoEOInicial() {
+        assertEquals(new BigDecimal("1000.00"),
+                ContaServico.calcularSaldo(new BigDecimal("1000.00"), List.of()));
+    }
+
+    @Test
+    void receitasSomamEDespesasSubtraem() {
+        List<MovimentoPorConta> movimentos = List.of(
+                new Movimento(TipoLancamento.RECEITA, new BigDecimal("500.00")),
+                new Movimento(TipoLancamento.DESPESA, new BigDecimal("150.90")));
+
+        assertEquals(new BigDecimal("1349.10"),
+                ContaServico.calcularSaldo(new BigDecimal("1000.00"), movimentos));
+    }
+
+    @Test
+    void saldoPodeFicarNegativo() {
+        List<MovimentoPorConta> movimentos = List.of(
+                new Movimento(TipoLancamento.DESPESA, new BigDecimal("300.00")));
+
+        assertEquals(new BigDecimal("-200.00"),
+                ContaServico.calcularSaldo(new BigDecimal("100.00"), movimentos));
+    }
+}

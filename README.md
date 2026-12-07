@@ -139,4 +139,12 @@ de despesas e total por categoria. A agregação é feita no banco, com `SUM`
 e `GROUP BY` em consultas JPQL do `LancamentoRepository`; o serviço só
 valida o período e monta a resposta. Somar em Java exigiria trazer todos os
 lançamentos do mês pela rede. Conferido contra uma soma feita direto no
-PostgreSQL (psql) e contra uma conta à mão sobre os dados de exemplo.
+PostgreSQL (psql) e contra uma conta à mão sobre os dados de exemplo.   
+
+### Saldo da conta
+`saldoInicial` é um dado cadastrado; `saldoAtual` é calculado a cada consulta
+(saldo inicial + receitas - despesas) e não existe como coluna, então não
+fica desatualizado e não pode ser editado pela API (o `ContaRequest` não tem
+esse campo). Os totais por conta e tipo vêm de uma única consulta agrupada
+(`SUM ... GROUP BY`), de modo que listar N contas custa 2 consultas, e não
+N+1. Conferido contra o mesmo cálculo em SQL puro.
