@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,9 @@ import com.example.fintrack.conta.ContaRepository;
 @DataJpaTest
 @Import(TestcontainersConfig.class)
 class LancamentoRepositoryTest {
+
+    private static final LocalDate INICIO_OUTUBRO = LocalDate.of(2026, 10, 1);
+    private static final LocalDate FIM_OUTUBRO = LocalDate.of(2026, 10, 31);
 
     @Autowired
     private LancamentoRepository lancamentos;
@@ -89,6 +94,33 @@ class LancamentoRepositoryTest {
                 LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31));
 
         assertThat(pesquisar(filtro)).containsExactly("Feira");
+    }
+
+    @Test
+    void deveSomarReceitasEDespesasDoMes() {
+        Map<TipoLancamento, BigDecimal> totais = lancamentos.totaisPorTipo(INICIO_OUTUBRO, FIM_OUTUBRO)
+                .stream()
+                .collect(Collectors.toMap(TotalPorTipo::getTipo, TotalPorTipo::getTotal));
+
+        assertThat(totais).hasSize(2);
+        assertThat(totais.get(TipoLancamento.RECEITA)).isEqualByComparingTo("5000.00");
+        assertThat(totais.get(TipoLancamento.DESPESA)).isEqualByComparingTo("240.00");
+    }
+
+    @Test
+    void deveAgruparPorCategoriaOrdenandoDoMaiorParaOMenorTotal() {
+        List<TotalPorCategoria> totais = lancamentos.totaisPorCategoria(INICIO_OUTUBRO, FIM_OUTUBRO);
+
+        assertThat(totais).extracting(TotalPorCategoria::getCategoria)
+                .containsExactly("Salário", "Mercado");
+        assertThat(totais.get(1).getTipo()).isEqualTo(TipoLancamento.DESPESA);
+        assertThat(totais.get(1).getTotal()).isEqualByComparingTo("240.00");
+    }
+
+    @Test
+    void mesSemLancamentosNaoDeveTerTotais() {
+        assertThat(lancamentos.totaisPorTipo(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
+                .isEmpty();
     }
 
     private void lancar(String descricao, String valor, LocalDate data, TipoLancamento tipo,
