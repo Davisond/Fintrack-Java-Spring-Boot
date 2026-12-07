@@ -1,0 +1,53 @@
+package com.example.fintrack.relatorio;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.example.fintrack.comum.ParametroInvalidoException;
+import com.example.fintrack.lancamento.LancamentoRepository;
+import com.example.fintrack.lancamento.TipoLancamento;
+import com.example.fintrack.lancamento.TotalPorTipo;
+
+@Service
+@Transactional(readOnly = true)
+public class RelatorioServico {
+
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
+
+    private final LancamentoRepository repositorio;
+
+    public RelatorioServico(LancamentoRepository repositorio) {
+        this.repositorio = repositorio;
+    }
+
+    public RelatorioMensalResponse mensal(int ano, int mes) {
+        if (mes < 1 || mes > 12) {
+            throw new ParametroInvalidoException("O mês deve estar entre 1 e 12");
+        }
+        if (ano < 2000 || ano > 2100) {
+            throw new ParametroInvalidoException("O ano deve estar entre 2000 e 2100");
+        }
+
+        YearMonth periodo = YearMonth.of(ano, mes);
+        LocalDate inicio = periodo.atDay(1);
+        LocalDate fim = periodo.atEndOfMonth();
+
+        Map<TipoLancamento, BigDecimal> totais = repositorio.totaisPorTipo(inicio, fim).stream()
+                .collect(Collectors.toMap(TotalPorTipo::getTipo, TotalPorTipo::getTotal));
+
+        return new RelatorioMensalResponse(
+                ano,
+                mes,
+                totais.getOrDefault(TipoLancamento.RECEITA, ZERO),
+                totais.getOrDefault(TipoLancamento.DESPESA, ZERO),
+                repositorio.totaisPorCategoria(inicio, fim).stream()
+                        .map(TotalCategoriaResponse::de)
+                        .toList());
+    }
+}

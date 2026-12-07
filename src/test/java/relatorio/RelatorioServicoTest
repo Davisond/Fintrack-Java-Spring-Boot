@@ -1,0 +1,25 @@
+package com.example.fintrack.relatorio;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.example.fintrack.comum.ParametroInvalidoException;
+
+class RelatorioServicoTest {
+
+    private final RelatorioServico servico = new RelatorioServico(null);
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 13, -1 })
+    void rejeitaMesForaDe1a12(int mes) {
+        assertThrows(ParametroInvalidoException.class, () -> servico.mensal(2026, mes));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1999, 2101 })
+    void rejeitaAnoForaDaFaixa(int ano) {
+        assertThrows(ParametroInvalidoException.class, () -> servico.mensal(ano, 10));
+    }
+}

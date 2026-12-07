@@ -132,3 +132,11 @@ categoria). Correção: `@EntityGraph` nos métodos `findAll(spec, pageable)` e
 SELECT (join). Depois: 2 consultas (o select com join e o count).
 O `LAZY` continua sendo o padrão das entidades; o join é pedido apenas nas
 consultas que precisam do dado.
+
+### Relatório mensal
+`GET /api/v1/relatorios/mensal?ano=&mes=` devolve total de receitas, total
+de despesas e total por categoria. A agregação é feita no banco, com `SUM`
+e `GROUP BY` em consultas JPQL do `LancamentoRepository`; o serviço só
+valida o período e monta a resposta. Somar em Java exigiria trazer todos os
+lançamentos do mês pela rede. Conferido contra uma soma feita direto no
+PostgreSQL (psql) e contra uma conta à mão sobre os dados de exemplo.
