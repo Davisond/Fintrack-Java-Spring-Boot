@@ -409,6 +409,8 @@ GET {{api}}/relatorios/mensal?ano=abc&mes=10
 
 # =====================================================================
 # PARTE 7: SALDO DA CONTA (calculado, nunca editável)
+# Independente das outras partes: cria a própria conta e categoria
+# e limpa tudo no final. Execute na ordem, de cima para baixo.
 # =====================================================================
 
 ### 7.1 Listar contas com saldo
@@ -426,7 +428,18 @@ Content-Type: application/json
   "saldoInicial": 100.00
 }
 
-### 7.3 Lançar uma receita de 50.00 nessa conta
+### 7.3 Criar uma categoria para esses lançamentos
+# ESPERADO: 201.
+# @name categoriaSaldo
+POST {{api}}/categorias
+Content-Type: application/json
+
+{
+  "nome": "Categoria do saldo",
+  "cor": "#3366CC"
+}
+
+### 7.4 Lançar uma receita de 50.00 nessa conta
 # ESPERADO: 201.
 # @name receitaSaldo
 POST {{api}}/lancamentos
@@ -438,10 +451,10 @@ Content-Type: application/json
   "data": "2026-10-15",
   "tipo": "RECEITA",
   "contaId": "{{contaSaldo.response.body.$.id}}",
-  "categoriaId": "{{listaCategorias.response.body.$[0].id}}"
+  "categoriaId": "{{categoriaSaldo.response.body.$.id}}"
 }
 
-### 7.4 Lançar uma despesa de 30.00 nessa conta
+### 7.5 Lançar uma despesa de 30.00 nessa conta
 # ESPERADO: 201.
 # @name despesaSaldo
 POST {{api}}/lancamentos
@@ -453,14 +466,14 @@ Content-Type: application/json
   "data": "2026-10-16",
   "tipo": "DESPESA",
   "contaId": "{{contaSaldo.response.body.$.id}}",
-  "categoriaId": "{{listaCategorias.response.body.$[0].id}}"
+  "categoriaId": "{{categoriaSaldo.response.body.$.id}}"
 }
 
-### 7.5 Conferir o saldo
+### 7.6 Conferir o saldo
 # ESPERADO: 200, saldoInicial 100.00 e saldoAtual 120.00 (100 + 50 - 30).
 GET {{api}}/contas/{{contaSaldo.response.body.$.id}}
 
-### 7.6 Tentar editar o saldo atual pela API
+### 7.7 Tentar editar o saldo atual pela API
 # ESPERADO: 200 com saldoInicial 200.00 e saldoAtual 220.00 (200 + 50 - 30).
 # O campo "saldoAtual" enviado (999999) é IGNORADO: o valor sempre é calculado.
 # (Se a API recusar o campo desconhecido com 400, também prova que não é editável.)
@@ -473,17 +486,22 @@ Content-Type: application/json
   "saldoAtual": 999999.00
 }
 
-### 7.7 Listar de novo
+### 7.8 Listar de novo
 # ESPERADO: 200, e "Conta do saldo" aparece com saldoAtual 220.00.
 GET {{api}}/contas
 
-### 7.8 Limpeza: apagar os dois lançamentos
-# ESPERADO: 204 em cada um.
+### 7.9 Limpeza: apagar a receita
+# ESPERADO: 204.
 DELETE {{api}}/lancamentos/{{receitaSaldo.response.body.$.id}}
 
-###
+### 7.10 Limpeza: apagar a despesa
+# ESPERADO: 204.
 DELETE {{api}}/lancamentos/{{despesaSaldo.response.body.$.id}}
 
-### 7.9 Limpeza: apagar a conta
+### 7.11 Limpeza: apagar a conta
 # ESPERADO: 204.
 DELETE {{api}}/contas/{{contaSaldo.response.body.$.id}}
+
+### 7.12 Limpeza: apagar a categoria
+# ESPERADO: 204.
+DELETE {{api}}/categorias/{{categoriaSaldo.response.body.$.id}}
