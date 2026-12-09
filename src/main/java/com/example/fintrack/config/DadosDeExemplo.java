@@ -30,10 +30,11 @@ public class DadosDeExemplo {
 
     @PostConstruct
     void carregar() {
-        if (!lancamentos.temLancamentos()) {
+        if (lancamentos.temLancamentos()) {
             return;
         }
-        ContaResponse corrente = contas.criar("Conta corrente", new BigDecimal("1000.00"));        Categoria salario = categorias.criar("Salário", "#00AA55");
+        ContaResponse corrente = contas.criar("Conta corrente", new BigDecimal("1000.00"));
+        Categoria salario = categorias.criar("Salário", "#00AA55");
         Categoria alimentacao = categorias.criar("Alimentação", "#FF8800");
         Categoria moradia = categorias.criar("Moradia", "#3366CC");
 
