@@ -181,3 +181,122 @@ por worker. Mesmo descontando isso, o plano com índice lê só as 20 linhas
 pedidas, já em ordem decrescente de data (`Index Scan Backward`), sem
 precisar ordenar. O custo do índice: um pouco mais de espaço e de trabalho
 a cada escrita em `lancamento`.
+
+## Etapa 6: testes
+
+Os testes ficam em `src/test/java`, no mesmo pacote da classe testada
+(`com.example.fintrack.conta.ContaServicoTest` testa
+`com.example.fintrack.conta.ContaServico`). Assim o teste enxerga métodos
+sem `public`, como o `ContaServico.calcularSaldo`. São três níveis, do mais
+rápido ao mais completo:
+
+| Nível | Ferramenta | Classes | Sobe o quê |
+|---|---|---|---|
+| Unitário | JUnit 5 + Mockito + AssertJ | `*ServicoTest`, `*RequestTest`, `DadosDeExemploTest`, `ValorMonetarioValidatorTest`, `TratadorDeErrosTest`, `PaginaResponseTest` | Nada (sem Spring, sem banco) |
+| Fatia web | `@WebMvcTest` + `MockMvc` + `@MockitoBean` | `*ControllerTest` | Só a camada web; o serviço é um mock |
+| Fatia de dados | `@DataJpaTest` + Testcontainers | `LancamentoRepositoryTest`, `ContaRepositoryTest` | JPA + Flyway + PostgreSQL real |
+| Integração | `@SpringBootTest` + `@Testcontainers` + `@ServiceConnection` | `LancamentoIntegracaoTest`, `FintrackApplicationTests` | A aplicação inteira + PostgreSQL real |
+
+Total: 123 testes. Os nomes descrevem o comportamento esperado
+(`deveRetornar409AoExcluirContaComLancamentos`), e as verificações usam
+`assertThat` do AssertJ, que lê como uma frase
+(`assertThat(...).isEqualByComparingTo("1349.10")`, que compara `BigDecimal`
+pelo valor, então `1349.1` e `1349.10` contam como iguais) e mostra o valor
+esperado e o recebido quando falha.
+
+### Testes unitários (serviços)
+`@ExtendWith(MockitoExtension.class)` liga o Mockito no JUnit, sem Spring.
+`@Mock` cria um dublê do repositório (ou de outro serviço), e `@InjectMocks`
+cria o serviço de verdade passando esses dublês no construtor. Com
+`when(...).thenReturn(...)` o teste define o que o repositório "responde"; com
+`verify(...)` confere se o serviço chamou o que devia (por exemplo,
+`verify(repositorio, never()).save(any())` quando a conta não existe). Cada
+teste roda em milissegundos, porque não há banco nem contexto do Spring.
+
+### Fatia web (controllers)
+`@WebMvcTest(LancamentoController.class)` sobe só a parte web do Spring:
+o controller, a conversão de JSON, a validação (`@Valid`) e o
+`TratadorDeErros`. O serviço entra como `@MockitoBean`, um mock registrado no
+contexto do Spring. O `MockMvc` simula requisições HTTP sem abrir porta, e o
+`jsonPath("$.valor")` lê campos da resposta. Assim se testa o contrato da API
+(status, JSON, formato `application/problem+json` dos erros) sem depender da
+regra de negócio.
+
+### Fatia de dados (repositórios)
+`@DataJpaTest` sobe só o JPA: entidades, repositórios e Flyway. Cada teste
+roda dentro de uma transação que é desfeita no fim, então um teste não vê os
+dados do outro. Com `@Import(TestcontainersConfig.class)` o banco é um
+PostgreSQL real, e não um banco em memória, porque as consultas do projeto
+(`Specification` dos filtros, `SUM`/`GROUP BY` do relatório e do saldo, o
+índice da V5) precisam ser testadas no mesmo banco que roda em produção.
+
+O `TestcontainersConfig` declara o container como um `@Bean`:
+```java
+@Bean
+@ServiceConnection
+PostgreSQLContainer postgres() {
+    return new PostgreSQLContainer("postgres:16");
+}
+```
+O `@ServiceConnection` faz o Spring ler a URL, o usuário e a senha do
+container e usá-los no lugar do `spring.datasource` do `application.yml`.
+
+### Integração de ponta a ponta
+O `LancamentoIntegracaoTest` usa `@SpringBootTest` (a aplicação inteira),
+`@AutoConfigureMockMvc` (para fazer requisições) e `@Testcontainers` com um
+campo `@Container @ServiceConnection static PostgreSQLContainer`: o JUnit
+liga o container antes dos testes da classe e desliga no fim. O teste
+percorre o fluxo completo por HTTP: cria conta, categoria e lançamentos,
+busca por id, filtra por conta e tipo, confere o saldo calculado no banco,
+exclui e confirma o 404. Outro teste confere que excluir uma conta em uso
+devolve 409, regra garantida pela chave estrangeira do PostgreSQL. Cada teste
+cria os próprios dados e filtra pelo id deles, então o resultado não depende
+da ordem de execução nem dos dados de exemplo.
+
+### Como rodar
+```bash
+./mvnw clean verify                        # todos os testes + cobertura
+./mvnw test -Dtest=LancamentoServicoTest   # uma classe só
+```
+**É preciso ter o Docker ligado** (Docker Desktop). Os testes de dados e de
+integração sobem sozinhos um container `postgres:16`; não é preciso subir o
+`docker compose` nem ter `.env`. Sem Docker, esses testes falham com
+`Could not find a valid Docker environment`.
+
+### Cobertura (JaCoCo)
+O plugin `jacoco-maven-plugin` tem três execuções no `pom.xml`:
+- `prepare-agent`: liga um agente na JVM dos testes que registra quais linhas
+  foram executadas;
+- `report` (fase `verify`): gera o relatório em `target/site/jacoco/index.html`;
+- `check` (fase `verify`): falha o build se as classes `*Servico` tiverem
+  menos de 70% das linhas cobertas (`<counter>LINE</counter>`,
+  `<minimum>0.70</minimum>`).
+
+Medido: 100% das linhas nos quatro serviços (90 de 90). Cobertura mostra o que
+foi **executado**, não o que foi **verificado**; para isso existe a mutação
+manual.
+
+### Mutação manual
+Uma mutação é uma alteração proposital em uma regra, para confirmar que algum
+teste percebe a mudança. Depois de cada uma, o código é revertido.
+
+| Mutação | Onde | Teste que detecta |
+|---|---|---|
+| `mes > 12` vira `mes >= 12` (dezembro seria recusado) | `RelatorioServico` | `RelatorioServicoTest.deveConsultarOPeriodoDoPrimeiroAoUltimoDiaDoMes`, no caso de dezembro |
+| Saldo invertido: receita subtrai, despesa soma | `ContaServico.calcularSaldo` | 4 testes do `ContaServicoTest` e o `LancamentoIntegracaoTest` (esperado 889.10, recebido 1110.90) |
+
+### Ciclo vermelho → verde: dados de exemplo
+O `DadosDeExemplo` popula o banco na inicialização (`@PostConstruct`) só quando
+ainda não há lançamentos:
+```java
+if (lancamentos.temLancamentos()) {
+    return;
+}
+```
+O `DadosDeExemploTest` cobre os dois caminhos: com o banco vazio, cria 1 conta,
+3 categorias e 3 lançamentos; com lançamentos existentes, não cria nada
+(`verifyNoInteractions`). Para provar que o teste detecta erro, a condição foi
+invertida (`!lancamentos.temLancamentos()`): os 2 testes ficaram vermelhos
+("Wanted but not invoked"). Com a condição correta, voltaram a passar.
+
+
