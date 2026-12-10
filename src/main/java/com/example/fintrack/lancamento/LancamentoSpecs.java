@@ -3,6 +3,7 @@ package com.example.fintrack.lancamento;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.data.jpa.domain.Specification;
 
@@ -11,6 +12,11 @@ import jakarta.persistence.criteria.Predicate;
 final class LancamentoSpecs {
 
     private LancamentoSpecs() {
+    }
+
+    /** Condição obrigatória: só lançamentos de contas do usuário. Não é um filtro opcional. */
+    static Specification<Lancamento> doUsuario(UUID usuarioId) {
+        return (root, query, cb) -> cb.equal(root.get("conta").get("usuario").get("id"), usuarioId);
     }
 
     static Specification<Lancamento> comFiltro(FiltroLancamento filtro) {

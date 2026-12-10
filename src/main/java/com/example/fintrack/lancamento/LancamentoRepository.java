@@ -25,6 +25,10 @@ public interface LancamentoRepository
     @EntityGraph(attributePaths = { "conta", "categoria" })
     Optional<Lancamento> findById(UUID id);
 
+    /** Só encontra o lançamento se a conta dele for do usuário. */
+    @EntityGraph(attributePaths = { "conta", "categoria" })
+    Optional<Lancamento> findByIdAndContaUsuarioId(UUID id, UUID usuarioId);
+
 
 
 
@@ -33,10 +37,12 @@ public interface LancamentoRepository
         @Query("""
             select l.tipo as tipo, sum(l.valor) as total
               from Lancamento l
-             where l.data between :inicio and :fim
+             where l.conta.usuario.id = :usuarioId
+               and l.data between :inicio and :fim
              group by l.tipo
             """)
-    List<TotalPorTipo> totaisPorTipo(@Param("inicio") LocalDate inicio,
+    List<TotalPorTipo> totaisPorTipo(@Param("usuarioId") UUID usuarioId,
+                                     @Param("inicio") LocalDate inicio,
                                      @Param("fim") LocalDate fim);
 
     @Query("""
@@ -44,10 +50,12 @@ public interface LancamentoRepository
                    l.tipo as tipo, sum(l.valor) as total
               from Lancamento l
               join l.categoria c
-             where l.data between :inicio and :fim
+             where l.conta.usuario.id = :usuarioId
+               and l.data between :inicio and :fim
              group by c.id, c.nome, c.cor, l.tipo
              order by sum(l.valor) desc
             """)
-    List<TotalPorCategoria> totaisPorCategoria(@Param("inicio") LocalDate inicio,
+    List<TotalPorCategoria> totaisPorCategoria(@Param("usuarioId") UUID usuarioId,
+                                               @Param("inicio") LocalDate inicio,
                                                @Param("fim") LocalDate fim);
 }

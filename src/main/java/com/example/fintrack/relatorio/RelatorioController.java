@@ -1,9 +1,12 @@
 package com.example.fintrack.relatorio;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.example.fintrack.comum.UsuarioLogado;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -19,7 +22,8 @@ public class RelatorioController {
     }
 
     @GetMapping("/mensal")
-    public RelatorioMensalResponse mensal(@RequestParam int ano, @RequestParam int mes) {
-        return servico.mensal(ano, mes);
+    public RelatorioMensalResponse mensal(@RequestParam int ano, @RequestParam int mes,
+                                          Authentication autenticacao) {
+        return servico.mensal(UsuarioLogado.id(autenticacao), ano, mes);
     }
 }

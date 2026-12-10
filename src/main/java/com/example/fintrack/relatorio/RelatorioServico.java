@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -26,7 +27,7 @@ public class RelatorioServico {
         this.repositorio = repositorio;
     }
 
-    public RelatorioMensalResponse mensal(int ano, int mes) {
+    public RelatorioMensalResponse mensal(UUID usuarioId, int ano, int mes) {
         if (mes < 1 || mes > 12) {
             throw new ParametroInvalidoException("O mês deve estar entre 1 e 12");
         }
@@ -38,7 +39,7 @@ public class RelatorioServico {
         LocalDate inicio = periodo.atDay(1);
         LocalDate fim = periodo.atEndOfMonth();
 
-        Map<TipoLancamento, BigDecimal> totais = repositorio.totaisPorTipo(inicio, fim).stream()
+        Map<TipoLancamento, BigDecimal> totais = repositorio.totaisPorTipo(usuarioId, inicio, fim).stream()
                 .collect(Collectors.toMap(TotalPorTipo::getTipo, TotalPorTipo::getTotal));
 
         return new RelatorioMensalResponse(
@@ -46,7 +47,7 @@ public class RelatorioServico {
                 mes,
                 totais.getOrDefault(TipoLancamento.RECEITA, ZERO),
                 totais.getOrDefault(TipoLancamento.DESPESA, ZERO),
-                repositorio.totaisPorCategoria(inicio, fim).stream()
+                repositorio.totaisPorCategoria(usuarioId, inicio, fim).stream()
                         .map(TotalCategoriaResponse::de)
                         .toList());
     }

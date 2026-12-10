@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import com.example.fintrack.auth.CredenciaisInvalidasException;
+import com.example.fintrack.auth.EmailJaCadastradoException;
 import com.example.fintrack.comum.ParametroInvalidoException;
 import com.example.fintrack.categoria.CategoriaNaoEncontradaException;
 import com.example.fintrack.conta.ContaNaoEncontradaException;
@@ -87,6 +89,20 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
                 HttpStatus.CONFLICT,
                 "Operação não permitida: o registro está em uso por outros dados.");
         problema.setTitle("Conflito de integridade");
+        return problema;
+    }
+
+    @ExceptionHandler(EmailJaCadastradoException.class)
+    public ProblemDetail emailJaCadastrado(EmailJaCadastradoException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problema.setTitle("E-mail já cadastrado");
+        return problema;
+    }
+
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ProblemDetail credenciaisInvalidas(CredenciaisInvalidasException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+        problema.setTitle("Credenciais inválidas");
         return problema;
     }
 

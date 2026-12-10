@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import com.example.fintrack.comum.UsuarioLogado;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,18 +33,21 @@ public class ContaController {
     }
 
     @GetMapping
-    public List<ContaResponse> listar() {
-        return servico.listarComSaldo();
+    public List<ContaResponse> listar(Authentication autenticacao) {
+        return servico.listarComSaldo(UsuarioLogado.id(autenticacao));
     }
 
     @GetMapping("/{id}")
-    public ContaResponse buscar(@PathVariable UUID id) {
-        return servico.detalhar(id);
+    public ContaResponse buscar(@PathVariable UUID id, Authentication autenticacao) {
+        return servico.detalhar(UsuarioLogado.id(autenticacao), id);
     }
 
     @PostMapping
-    public ResponseEntity<ContaResponse> criar(@Valid @RequestBody ContaRequest request) {
-        ContaResponse criada = servico.criar(request.nome(), request.saldoInicial());
+    public ResponseEntity<ContaResponse> criar(@Valid @RequestBody ContaRequest request,
+                                               Authentication autenticacao) {
+        // o dono vem do token (claim "sub"), nunca do corpo da requisição
+        ContaResponse criada = servico.criar(
+                UsuarioLogado.id(autenticacao), request.nome(), request.saldoInicial());
         URI local = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(criada.id())
@@ -50,13 +56,14 @@ public class ContaController {
     }
 
     @PutMapping("/{id}")
-    public ContaResponse atualizar(@PathVariable UUID id, @Valid @RequestBody ContaRequest request) {
-        return servico.atualizar(id, request.nome(), request.saldoInicial());
+    public ContaResponse atualizar(@PathVariable UUID id, @Valid @RequestBody ContaRequest request,
+                                   Authentication autenticacao) {
+        return servico.atualizar(UsuarioLogado.id(autenticacao), id, request.nome(), request.saldoInicial());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> remover(@PathVariable UUID id) {
-        servico.remover(id);
+    public ResponseEntity<Void> remover(@PathVariable UUID id, Authentication autenticacao) {
+        servico.remover(UsuarioLogado.id(autenticacao), id);
         return ResponseEntity.noContent().build();
     }
 }

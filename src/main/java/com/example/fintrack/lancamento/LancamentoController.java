@@ -9,6 +9,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import com.example.fintrack.comum.PaginaResponse;
+import com.example.fintrack.comum.UsuarioLogado;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -43,18 +45,21 @@ public class LancamentoController {
             @RequestParam(required = false) TipoLancamento tipo,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate,
-            @PageableDefault(size = 20, sort = "data", direction = Sort.Direction.DESC) Pageable pageable) {
-        return servico.pesquisar(new FiltroLancamento(contaId, categoriaId, tipo, de, ate), pageable);
+            @PageableDefault(size = 20, sort = "data", direction = Sort.Direction.DESC) Pageable pageable,
+            Authentication autenticacao) {
+        return servico.pesquisar(UsuarioLogado.id(autenticacao),
+                new FiltroLancamento(contaId, categoriaId, tipo, de, ate), pageable);
     }
 
     @GetMapping("/{id}")
-    public LancamentoResponse buscar(@PathVariable UUID id) {
-        return servico.detalhar(id);
+    public LancamentoResponse buscar(@PathVariable UUID id, Authentication autenticacao) {
+        return servico.detalhar(UsuarioLogado.id(autenticacao), id);
     }
 
     @PostMapping
-    public ResponseEntity<LancamentoResponse> criar(@Valid @RequestBody LancamentoRequest r) {
-        LancamentoResponse criado = servico.criar(
+    public ResponseEntity<LancamentoResponse> criar(@Valid @RequestBody LancamentoRequest r,
+                                                    Authentication autenticacao) {
+        LancamentoResponse criado = servico.criar(UsuarioLogado.id(autenticacao),
                 r.descricao(), r.valor(), r.data(), r.tipo(), r.contaId(), r.categoriaId());
         URI local = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
@@ -65,14 +70,15 @@ public class LancamentoController {
 
     @PutMapping("/{id}")
     public LancamentoResponse atualizar(@PathVariable UUID id,
-                                        @Valid @RequestBody LancamentoRequest r) {
-        return servico.atualizar(
-                id, r.descricao(), r.valor(), r.data(), r.tipo(), r.contaId(), r.categoriaId());
+                                        @Valid @RequestBody LancamentoRequest r,
+                                        Authentication autenticacao) {
+        return servico.atualizar(UsuarioLogado.id(autenticacao), id,
+                r.descricao(), r.valor(), r.data(), r.tipo(), r.contaId(), r.categoriaId());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> remover(@PathVariable UUID id) {
-        servico.remover(id);
+    public ResponseEntity<Void> remover(@PathVariable UUID id, Authentication autenticacao) {
+        servico.remover(UsuarioLogado.id(autenticacao), id);
         return ResponseEntity.noContent().build();
     }
 }

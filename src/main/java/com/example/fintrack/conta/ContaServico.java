@@ -11,52 +11,62 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.fintrack.lancamento.TipoLancamento;
+import com.example.fintrack.usuario.Usuario;
+import com.example.fintrack.usuario.UsuarioRepository;
 
 @Service
 @Transactional(readOnly = true)
 public class ContaServico {
 
     private final ContaRepository repositorio;
+    private final UsuarioRepository usuarios;
 
-    public ContaServico(ContaRepository repositorio) {
+    public ContaServico(ContaRepository repositorio, UsuarioRepository usuarios) {
         this.repositorio = repositorio;
+        this.usuarios = usuarios;
     }
 
-    public List<ContaResponse> listarComSaldo() {
-        Map<UUID, List<MovimentoPorConta>> movimentos = repositorio.movimentosDeTodasAsContas().stream()
+    public List<ContaResponse> listarComSaldo(UUID usuarioId) {
+        Map<UUID, List<MovimentoPorConta>> movimentos = repositorio.movimentosDasContasDoUsuario(usuarioId).stream()
                 .collect(Collectors.groupingBy(MovimentoPorConta::getContaId));
 
-        return repositorio.findAll(Sort.by("nome")).stream()
+        return repositorio.findByUsuarioId(usuarioId, Sort.by("nome")).stream()
                 .map(conta -> ContaResponse.de(conta,
                         calcularSaldo(conta.getSaldoInicial(),
                                 movimentos.getOrDefault(conta.getId(), List.of()))))
                 .toList();
     }
 
-    public ContaResponse detalhar(UUID id) {
-        return resposta(buscar(id));
+    public ContaResponse detalhar(UUID usuarioId, UUID id) {
+        return resposta(buscar(usuarioId, id));
     }
 
-    public Conta buscar(UUID id) {
-        return repositorio.findById(id)
+    /**
+     * Busca a conta só entre as do usuário. Conta de outro usuário dá a mesma exceção
+     * (404) que conta inexistente: a resposta não revela que a conta existe.
+     */
+    public Conta buscar(UUID usuarioId, UUID id) {
+        return repositorio.findByIdAndUsuarioId(id, usuarioId)
                 .orElseThrow(() -> new ContaNaoEncontradaException(id));
     }
 
     @Transactional
-    public ContaResponse criar(String nome, BigDecimal saldoInicial) {
-        return resposta(repositorio.save(new Conta(nome, saldoInicial)));
+    public ContaResponse criar(UUID usuarioId, String nome, BigDecimal saldoInicial) {
+        // getReferenceById não faz SELECT: só precisamos do id para preencher conta.usuario_id
+        Usuario dono = usuarios.getReferenceById(usuarioId);
+        return resposta(repositorio.save(new Conta(nome, saldoInicial, dono)));
     }
 
     @Transactional
-    public ContaResponse atualizar(UUID id, String nome, BigDecimal saldoInicial) {
-        Conta conta = buscar(id);
+    public ContaResponse atualizar(UUID usuarioId, UUID id, String nome, BigDecimal saldoInicial) {
+        Conta conta = buscar(usuarioId, id);
         conta.atualizar(nome, saldoInicial);
         return resposta(conta);
     }
 
     @Transactional
-    public void remover(UUID id) {
-        repositorio.delete(buscar(id));
+    public void remover(UUID usuarioId, UUID id) {
+        repositorio.delete(buscar(usuarioId, id));
         repositorio.flush();
     }
 
