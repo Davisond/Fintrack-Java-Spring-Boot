@@ -300,3 +300,156 @@ invertida (`!lancamentos.temLancamentos()`): os 2 testes ficaram vermelhos
 ("Wanted but not invoked"). Com a condição correta, voltaram a passar.
 
 
+## Etapa 7: segurança (usuários e JWT)
+
+A API passou a ter usuários. Cada usuário se registra, faz login, recebe um
+token JWT e só enxerga e altera as **próprias** contas e lançamentos. Os
+arquivos novos ficam nos pacotes `usuario/` (entidade e repositório), `auth/`
+(registro, login e geração do token) e `config/` (`SegurancaConfig` e
+`JwtPropriedades`).
+
+### Fluxo: registro, login e token
+1. `POST /api/v1/auth/registro` com `{"email", "senha"}` cria o usuário e
+   devolve `201` com `{"id", "email"}`. A senha **nunca** volta na resposta.
+2. `POST /api/v1/auth/login` confere a senha e devolve
+   `{"token", "tipo": "Bearer", "expiraEmSegundos": 3600}`.
+3. As demais requisições mandam o cabeçalho
+   `Authorization: Bearer <token>`. Sem token, ou com token inválido, a
+   resposta é `401` com o cabeçalho `WWW-Authenticate: Bearer`.
+
+O token é gerado pelo `TokenServico` com o `JwtEncoder` do Spring Security
+(algoritmo HS256, assinatura com uma chave secreta). Ele carrega:
+
+| Claim | Valor | Para quê |
+|---|---|---|
+| `iss` | `fintrack` | quem emitiu |
+| `sub` | id (UUID) do usuário | identifica o dono das requisições |
+| `email` | e-mail do usuário | informativo |
+| `iat` / `exp` | emissão e expiração (1 hora) | token vencido é recusado |
+
+Quem confere o token em cada requisição é o próprio Spring Security
+(`oauth2ResourceServer().jwt()` + `JwtDecoder`): ele valida a assinatura e a
+expiração antes de a requisição chegar ao controller. O controller recebe o
+`Authentication` e lê o id do usuário com `UsuarioLogado.id(autenticacao)`,
+que converte o `sub` do token em `UUID`.
+
+### Senhas
+A senha é guardada como hash **BCrypt** (`PasswordEncoder` no
+`SegurancaConfig`), algo como `$2a$10$...`. O BCrypt é lento de propósito e
+usa um sal aleatório por senha, o que torna caro testar senhas em massa caso o
+banco vaze. Regras do registro: e-mail válido (até 254 caracteres, guardado em
+minúsculas e sem espaços) e senha de 8 a 72 caracteres (72 é o limite que o
+BCrypt considera). E-mail repetido devolve `409`.
+
+No login, e-mail inexistente e senha errada dão a **mesma** resposta (`401`,
+"E-mail ou senha inválidos"). Quando o e-mail não existe, o `AuthServico`
+ainda compara a senha com um hash falso, para que as duas situações levem o
+mesmo tempo. Assim ninguém descobre, pela mensagem ou pelo tempo de resposta,
+quais e-mails estão cadastrados.
+
+### Configuração de segurança (`SegurancaConfig`)
+A configuração é um `@Bean SecurityFilterChain`:
+- **Sessão `STATELESS`:** o servidor não guarda sessão; cada requisição se
+  identifica pelo token.
+- **CSRF desligado:** o ataque CSRF depende de o navegador mandar um cookie de
+  sessão sozinho. Esta API não usa cookie (o token vai num cabeçalho que só o
+  cliente põe), então a proteção não tem o que proteger.
+- **Rotas públicas, a lista mínima:** `POST /api/v1/auth/registro`,
+  `POST /api/v1/auth/login`, `GET /actuator/health` e o Swagger
+  (`/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs/**`). Todo o resto
+  exige token (`anyRequest().authenticated()`).
+
+### Segredo do JWT
+A chave que assina os tokens vem da variável de ambiente `JWT_SECRET`
+(`fintrack.jwt.segredo: ${JWT_SECRET}` no `application.yml`), definida no
+`.env`, que fica fora do Git. O `.env.example` traz só um texto de exemplo.
+O record `JwtPropriedades` (`@ConfigurationProperties("fintrack.jwt")`)
+recusa segredos com menos de 32 bytes, o mínimo para HS256: sem um segredo
+válido, a aplicação nem sobe. Para gerar um segredo:
+```bash
+openssl rand -base64 48
+```
+
+### Cada usuário só vê o que é seu
+A migration **V6** cria a tabela `usuario`, e a **V7** liga cada conta a um
+dono (`conta.usuario_id`, chave estrangeira e índice). O lançamento pertence
+ao usuário por meio da conta, então não precisou de coluna nova.
+
+Todas as consultas filtram pelo usuário do token:
+- busca por id: `findByIdAndUsuarioId` (conta) e
+  `findByIdAndContaUsuarioId` (lançamento);
+- listas: `findByUsuarioId` (contas) e a `Specification`
+  `LancamentoSpecs.doUsuario(usuarioId)`, sempre combinada com os filtros da
+  pesquisa;
+- relatório e saldo: as consultas agrupadas ganharam
+  `where l.conta.usuario.id = :usuarioId`.
+
+Criar um lançamento ou movê-lo de conta também passa por
+`ContaServico.buscar(usuarioId, contaId)`, então ninguém lança na conta de
+outra pessoa.
+
+**Recurso de outro usuário devolve `404`, não `403`.** Um `403` ("existe, mas
+não é seu") confirmaria que aquele id existe. Com `404`, recurso de outro
+usuário e recurso inexistente são indistinguíveis.
+
+As **categorias** continuam compartilhadas entre todos os usuários: são uma
+lista de classificação (Alimentação, Transporte...), sem dado financeiro.
+
+**Dados que já existiam:** como `usuario_id` é obrigatório, a V7 cria um
+usuário técnico "legado" (`Usuario.ID_LEGADO`, e-mail
+`legado@fintrack.local`) e atribui a ele as contas antigas. A senha desse
+usuário não é um hash BCrypt, então não há como fazer login com ele. Os dados
+de exemplo (`DadosDeExemplo`) também são criados em nome dele.
+
+### Testes de segurança
+Total: 150 testes; cobertura de 100% das linhas nos seis serviços.
+
+- **`SegurancaWebTest`** (`@WebMvcTest` com o `SegurancaConfig` real): sem
+  token → `401` com `WWW-Authenticate: Bearer`; token válido → `200` e o
+  serviço recebe o id do `sub`; token expirado, assinado com outro segredo,
+  com a assinatura adulterada ou malformado → `401`, sem o serviço ser
+  chamado. Os tokens são gerados pelo próprio `TokenServico`, com um relógio
+  fixo (`Clock.fixed`) para controlar a expiração.
+- **`TokenServicoTest`** e **`AuthServicoTest`**: claims do token, hash da
+  senha, e-mail normalizado, e-mail repetido e as duas falhas de login.
+- **Testes de controller:** o `UsuarioLogadoNosTestesWeb` importa o
+  `SegurancaConfig` e acrescenta um `jwt()` (do `spring-security-test`) a
+  toda requisição do `MockMvc`, então os controllers são testados com as
+  regras de segurança ligadas e um usuário fixo.
+- **Repositórios** (`ContaRepositoryTest`, `LancamentoRepositoryTest`): um
+  segundo usuário com dados próprios prova que os filtros por dono funcionam
+  no PostgreSQL real.
+- **`LancamentoIntegracaoTest`**: registra e faz login de verdade pela API.
+  O teste `usuarioNaoDeveVerNemAlterarDadosDeOutroUsuario` cria dados da Ana
+  e confere que o Bruno recebe `404` ao buscar, alterar, excluir e ao lançar
+  na conta dela, que as listas e o relatório dele vêm vazios e que os dados
+  da Ana continuam intactos.
+
+Os testes não usam o `.env`: o
+`src/test/resources/application.properties` define um segredo **falso**,
+só para testes. É um `.properties`, e não um `.yml`, porque um
+`application.yml` em `src/test/resources` esconderia o `application.yml`
+principal.
+
+### Como verificar na mão
+Com o `.env` contendo `JWT_SECRET`, o banco de pé (`docker compose up -d`) e a
+aplicação rodando (`./mvnw spring-boot:run`):
+```bash
+# sem token: 401
+curl -i http://localhost:8081/api/v1/contas
+
+# registro e login
+curl -i -X POST http://localhost:8081/api/v1/auth/registro \
+  -H "Content-Type: application/json" \
+  -d '{"email":"ana@exemplo.com","senha":"senha-forte-123"}'
+curl -s -X POST http://localhost:8081/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"ana@exemplo.com","senha":"senha-forte-123"}'
+
+# com o token: 200
+TOKEN=<token devolvido pelo login>
+curl -i http://localhost:8081/api/v1/contas -H "Authorization: Bearer $TOKEN"
+```
+Para conferir o isolamento: registrar um segundo usuário, fazer login com ele
+e pedir `GET /api/v1/contas/{id}` com o id de uma conta da Ana: a resposta é
+`404`.
