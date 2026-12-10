@@ -26,13 +26,18 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.example.fintrack.UsuarioLogadoNosTestesWeb;
+
 @WebMvcTest(ContaController.class)
+@Import(UsuarioLogadoNosTestesWeb.class)
 class ContaControllerTest {
 
     private static final String URL = "/api/v1/contas";
     private static final String PROBLEM_JSON = "application/problem+json";
+    private static final UUID USUARIO = UsuarioLogadoNosTestesWeb.ID;
 
     @Autowired
     private MockMvc mockMvc;
@@ -53,7 +58,7 @@ class ContaControllerTest {
     @Test
     void deveCriarContaERetornar201ComSaldoAtualIgualAoInicial() throws Exception {
         UUID id = UUID.randomUUID();
-        when(servico.criar(eq("Corrente"), any(BigDecimal.class)))
+        when(servico.criar(eq(USUARIO), eq("Corrente"), any(BigDecimal.class)))
                 .thenReturn(conta(id, "Corrente", "1000.00", "1000.00"));
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
@@ -67,7 +72,7 @@ class ContaControllerTest {
 
     @Test
     void deveAceitarSaldoInicialNegativo() throws Exception {
-        when(servico.criar(eq("Cheque especial"), any(BigDecimal.class)))
+        when(servico.criar(eq(USUARIO), eq("Cheque especial"), any(BigDecimal.class)))
                 .thenReturn(conta(UUID.randomUUID(), "Cheque especial", "-250.00", "-250.00"));
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
@@ -100,7 +105,7 @@ class ContaControllerTest {
 
     @Test
     void deveListarContasComSaldoAtual() throws Exception {
-        when(servico.listarComSaldo()).thenReturn(List.of(
+        when(servico.listarComSaldo(USUARIO)).thenReturn(List.of(
                 conta(UUID.randomUUID(), "Corrente", "1000.00", "1349.10"),
                 conta(UUID.randomUUID(), "Poupança", "200.00", "200.00")));
 
@@ -114,7 +119,7 @@ class ContaControllerTest {
     @Test
     void deveRetornar404NoFormatoPadraoQuandoAContaNaoExiste() throws Exception {
         UUID id = UUID.randomUUID();
-        when(servico.detalhar(id)).thenThrow(new ContaNaoEncontradaException(id));
+        when(servico.detalhar(USUARIO, id)).thenThrow(new ContaNaoEncontradaException(id));
 
         mockMvc.perform(get(URL + "/" + id))
                 .andExpect(status().isNotFound())
@@ -125,7 +130,7 @@ class ContaControllerTest {
     @Test
     void naoDevePermitirEditarOSaldoAtualPelaApi() throws Exception {
         UUID id = UUID.randomUUID();
-        when(servico.atualizar(eq(id), eq("Corrente"), any(BigDecimal.class)))
+        when(servico.atualizar(eq(USUARIO), eq(id), eq("Corrente"), any(BigDecimal.class)))
                 .thenReturn(conta(id, "Corrente", "200.00", "220.00"));
 
         mockMvc.perform(put(URL + "/" + id).contentType(MediaType.APPLICATION_JSON)
@@ -136,7 +141,7 @@ class ContaControllerTest {
                 .andExpect(jsonPath("$.saldoAtual").value(220.00));
 
         ArgumentCaptor<BigDecimal> saldoInicial = ArgumentCaptor.forClass(BigDecimal.class);
-        verify(servico).atualizar(eq(id), eq("Corrente"), saldoInicial.capture());
+        verify(servico).atualizar(eq(USUARIO), eq(id), eq("Corrente"), saldoInicial.capture());
         assertThat(saldoInicial.getValue()).isEqualByComparingTo("200.00");
     }
 
@@ -148,14 +153,14 @@ class ContaControllerTest {
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        verify(servico).remover(id);
+        verify(servico).remover(USUARIO, id);
     }
 
     @Test
     void deveRetornar409SemVazarDetalhesQuandoAContaEstaEmUso() throws Exception {
         UUID id = UUID.randomUUID();
         doThrow(new DataIntegrityViolationException("viola fk_lancamento_conta"))
-                .when(servico).remover(id);
+                .when(servico).remover(USUARIO, id);
 
         mockMvc.perform(delete(URL + "/" + id))
                 .andExpect(status().isConflict())

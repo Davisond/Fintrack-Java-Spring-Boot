@@ -16,16 +16,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+
+import com.example.fintrack.UsuarioLogadoNosTestesWeb;
 
 import com.example.fintrack.comum.ParametroInvalidoException;
 import com.example.fintrack.lancamento.TipoLancamento;
 
 @WebMvcTest(RelatorioController.class)
+@Import(UsuarioLogadoNosTestesWeb.class)
 class RelatorioControllerTest {
 
     private static final String URL = "/api/v1/relatorios/mensal";
     private static final String PROBLEM_JSON = "application/problem+json";
+    private static final UUID USUARIO = UsuarioLogadoNosTestesWeb.ID;
 
     @Autowired
     private MockMvc mockMvc;
@@ -35,7 +40,7 @@ class RelatorioControllerTest {
 
     @Test
     void deveDevolverORelatorioDoMesInformado() throws Exception {
-        when(servico.mensal(2026, 10)).thenReturn(new RelatorioMensalResponse(
+        when(servico.mensal(USUARIO, 2026, 10)).thenReturn(new RelatorioMensalResponse(
                 2026, 10, new BigDecimal("5000.00"), new BigDecimal("1350.90"),
                 List.of(new TotalCategoriaResponse(UUID.randomUUID(), "Moradia", "#3366CC",
                         TipoLancamento.DESPESA, new BigDecimal("1200.00")))));
@@ -50,12 +55,12 @@ class RelatorioControllerTest {
                 .andExpect(jsonPath("$.porCategoria[0].categoria").value("Moradia"))
                 .andExpect(jsonPath("$.porCategoria[0].tipo").value("DESPESA"));
 
-        verify(servico).mensal(2026, 10);
+        verify(servico).mensal(USUARIO, 2026, 10);
     }
 
     @Test
     void deveRetornar400ComTituloParametroInvalidoQuandoOMesEInvalido() throws Exception {
-        when(servico.mensal(2026, 13)).thenThrow(new ParametroInvalidoException("O mês deve estar entre 1 e 12"));
+        when(servico.mensal(USUARIO, 2026, 13)).thenThrow(new ParametroInvalidoException("O mês deve estar entre 1 e 12"));
 
         mockMvc.perform(get(URL).param("ano", "2026").param("mes", "13"))
                 .andExpect(status().isBadRequest())

@@ -29,6 +29,8 @@ import com.example.fintrack.lancamento.TotalPorTipo;
 @ExtendWith(MockitoExtension.class)
 class RelatorioServicoTest {
 
+    private static final UUID USUARIO = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
+
     private record TotalTipo(TipoLancamento tipo, BigDecimal total) implements TotalPorTipo {
 
         @Override
@@ -82,16 +84,16 @@ class RelatorioServicoTest {
     void deveMontarORelatorioComTotaisPorTipoEPorCategoria() {
         LocalDate inicio = LocalDate.of(2026, 10, 1);
         LocalDate fim = LocalDate.of(2026, 10, 31);
-        when(repositorio.totaisPorTipo(inicio, fim)).thenReturn(List.of(
+        when(repositorio.totaisPorTipo(USUARIO, inicio, fim)).thenReturn(List.of(
                 new TotalTipo(TipoLancamento.RECEITA, new BigDecimal("5000.00")),
                 new TotalTipo(TipoLancamento.DESPESA, new BigDecimal("1350.90"))));
-        when(repositorio.totaisPorCategoria(inicio, fim)).thenReturn(List.of(
+        when(repositorio.totaisPorCategoria(USUARIO, inicio, fim)).thenReturn(List.of(
                 new TotalCategoria(UUID.randomUUID(), "Salário", "#00AA55",
                         TipoLancamento.RECEITA, new BigDecimal("5000.00")),
                 new TotalCategoria(UUID.randomUUID(), "Moradia", "#3366CC",
                         TipoLancamento.DESPESA, new BigDecimal("1200.00"))));
 
-        RelatorioMensalResponse relatorio = servico.mensal(2026, 10);
+        RelatorioMensalResponse relatorio = servico.mensal(USUARIO, 2026, 10);
 
         assertThat(relatorio.ano()).isEqualTo(2026);
         assertThat(relatorio.mes()).isEqualTo(10);
@@ -104,7 +106,7 @@ class RelatorioServicoTest {
 
     @Test
     void deveDevolverZeroQuandoNaoHaLancamentosNoMes() {
-        RelatorioMensalResponse relatorio = servico.mensal(2020, 1);
+        RelatorioMensalResponse relatorio = servico.mensal(USUARIO, 2020, 1);
 
         assertThat(relatorio.totalReceitas()).isEqualByComparingTo("0.00");
         assertThat(relatorio.totalDespesas()).isEqualByComparingTo("0.00");
@@ -115,10 +117,10 @@ class RelatorioServicoTest {
     void deveDevolverZeroNoTipoQueNaoTemMovimento() {
         LocalDate inicio = LocalDate.of(2026, 10, 1);
         LocalDate fim = LocalDate.of(2026, 10, 31);
-        when(repositorio.totaisPorTipo(inicio, fim)).thenReturn(List.of(
+        when(repositorio.totaisPorTipo(USUARIO, inicio, fim)).thenReturn(List.of(
                 new TotalTipo(TipoLancamento.DESPESA, new BigDecimal("80.00"))));
 
-        RelatorioMensalResponse relatorio = servico.mensal(2026, 10);
+        RelatorioMensalResponse relatorio = servico.mensal(USUARIO, 2026, 10);
 
         assertThat(relatorio.totalReceitas()).isEqualByComparingTo("0.00");
         assertThat(relatorio.totalDespesas()).isEqualByComparingTo("80.00");
@@ -127,16 +129,16 @@ class RelatorioServicoTest {
     @ParameterizedTest
     @CsvSource({ "2026,2,28", "2028,2,29", "2026,4,30", "2026,12,31" })
     void deveConsultarOPeriodoDoPrimeiroAoUltimoDiaDoMes(int ano, int mes, int ultimoDia) {
-        servico.mensal(ano, mes);
+        servico.mensal(USUARIO, ano, mes);
 
-        verify(repositorio).totaisPorTipo(LocalDate.of(ano, mes, 1), LocalDate.of(ano, mes, ultimoDia));
-        verify(repositorio).totaisPorCategoria(LocalDate.of(ano, mes, 1), LocalDate.of(ano, mes, ultimoDia));
+        verify(repositorio).totaisPorTipo(USUARIO, LocalDate.of(ano, mes, 1), LocalDate.of(ano, mes, ultimoDia));
+        verify(repositorio).totaisPorCategoria(USUARIO, LocalDate.of(ano, mes, 1), LocalDate.of(ano, mes, ultimoDia));
     }
 
     @ParameterizedTest
     @ValueSource(ints = { 0, 13, -1 })
     void deveRejeitarMesForaDe1a12SemConsultarOBanco(int mes) {
-        assertThatThrownBy(() -> servico.mensal(2026, mes))
+        assertThatThrownBy(() -> servico.mensal(USUARIO, 2026, mes))
                 .isInstanceOf(ParametroInvalidoException.class);
 
         verifyNoInteractions(repositorio);
@@ -145,7 +147,7 @@ class RelatorioServicoTest {
     @ParameterizedTest
     @ValueSource(ints = { 1999, 2101 })
     void deveRejeitarAnoForaDaFaixaSemConsultarOBanco(int ano) {
-        assertThatThrownBy(() -> servico.mensal(ano, 10))
+        assertThatThrownBy(() -> servico.mensal(USUARIO, ano, 10))
                 .isInstanceOf(ParametroInvalidoException.class);
 
         verifyNoInteractions(repositorio);

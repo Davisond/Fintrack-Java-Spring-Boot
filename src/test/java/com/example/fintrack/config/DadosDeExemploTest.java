@@ -23,6 +23,7 @@ import com.example.fintrack.categoria.CategoriaServico;
 import com.example.fintrack.conta.ContaResponse;
 import com.example.fintrack.conta.ContaServico;
 import com.example.fintrack.lancamento.LancamentoServico;
+import com.example.fintrack.usuario.Usuario;
 
 @ExtendWith(MockitoExtension.class)
 class DadosDeExemploTest {
@@ -42,7 +43,7 @@ class DadosDeExemploTest {
     @Test
     void deveCriarDadosDeExemploQuandoNaoHaLancamentos() {
         when(lancamentos.temLancamentos()).thenReturn(false);
-        when(contas.criar(anyString(), any())).thenReturn(
+        when(contas.criar(any(), anyString(), any())).thenReturn(
                 new ContaResponse(UUID.randomUUID(), "Conta corrente",
                         new BigDecimal("1000.00"), new BigDecimal("1000.00")));
         when(categorias.criar(anyString(), anyString()))
@@ -50,9 +51,9 @@ class DadosDeExemploTest {
 
         dadosDeExemplo.carregar();
 
-        verify(contas).criar(eq("Conta corrente"), any());
+        verify(contas).criar(eq(Usuario.ID_LEGADO), eq("Conta corrente"), any());
         verify(categorias, times(3)).criar(anyString(), anyString());
-        verify(lancamentos, times(3)).criar(any(), any(), any(), any(), any(), any());
+        verify(lancamentos, times(3)).criar(eq(Usuario.ID_LEGADO), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -62,6 +63,6 @@ class DadosDeExemploTest {
         dadosDeExemplo.carregar();
 
         verifyNoInteractions(contas, categorias);
-        verify(lancamentos, never()).criar(any(), any(), any(), any(), any(), any());
+        verify(lancamentos, never()).criar(any(), any(), any(), any(), any(), any(), any());
     }
 }

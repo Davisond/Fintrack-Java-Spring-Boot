@@ -34,6 +34,7 @@ import com.example.fintrack.comum.ParametroInvalidoException;
 import com.example.fintrack.conta.Conta;
 import com.example.fintrack.conta.ContaNaoEncontradaException;
 import com.example.fintrack.conta.ContaServico;
+import com.example.fintrack.usuario.Usuario;
 
 @ExtendWith(MockitoExtension.class)
 class LancamentoServicoTest {
@@ -50,9 +51,12 @@ class LancamentoServicoTest {
     @InjectMocks
     private LancamentoServico servico;
 
+    private static final UUID USUARIO = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
+
     private final UUID contaId = UUID.randomUUID();
     private final UUID categoriaId = UUID.randomUUID();
-    private final Conta conta = new Conta("Corrente", new BigDecimal("1000.00"));
+    private final Conta conta = new Conta("Corrente", new BigDecimal("1000.00"),
+            new Usuario("dono@teste.com", "hash-qualquer"));
     private final Categoria categoria = new Categoria("Mercado", "#FF8800");
 
     private Lancamento lancamentoExistente() {
@@ -61,12 +65,12 @@ class LancamentoServicoTest {
     }
 
     @Test
-    void deveCriarLancamentoQuandoContaECategoriaExistem() {
-        when(contaServico.buscar(contaId)).thenReturn(conta);
+    void deveCriarLancamentoQuandoContaDoUsuarioECategoriaExistem() {
+        when(contaServico.buscar(USUARIO, contaId)).thenReturn(conta);
         when(categoriaServico.buscar(categoriaId)).thenReturn(categoria);
         when(repositorio.save(any(Lancamento.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        LancamentoResponse resposta = servico.criar("Mercado", new BigDecimal("150.90"),
+        LancamentoResponse resposta = servico.criar(USUARIO, "Mercado", new BigDecimal("150.90"),
                 LocalDate.of(2026, 10, 1), TipoLancamento.DESPESA, contaId, categoriaId);
 
         assertThat(resposta.descricao()).isEqualTo("Mercado");
@@ -77,10 +81,10 @@ class LancamentoServicoTest {
     }
 
     @Test
-    void naoDeveGravarQuandoAContaNaoExiste() {
-        when(contaServico.buscar(contaId)).thenThrow(new ContaNaoEncontradaException(contaId));
+    void naoDeveGravarQuandoAContaNaoExisteOuEDeOutroUsuario() {
+        when(contaServico.buscar(USUARIO, contaId)).thenThrow(new ContaNaoEncontradaException(contaId));
 
-        assertThatThrownBy(() -> servico.criar("Mercado", new BigDecimal("150.90"),
+        assertThatThrownBy(() -> servico.criar(USUARIO, "Mercado", new BigDecimal("150.90"),
                 LocalDate.of(2026, 10, 1), TipoLancamento.DESPESA, contaId, categoriaId))
                 .isInstanceOf(ContaNaoEncontradaException.class);
 
@@ -88,24 +92,25 @@ class LancamentoServicoTest {
     }
 
     @Test
-    void deveLancarExcecaoAoDetalharLancamentoInexistente() {
+    void deveLancarExcecaoAoDetalharLancamentoInexistenteOuDeOutroUsuario() {
         UUID id = UUID.randomUUID();
-        when(repositorio.findById(id)).thenReturn(Optional.empty());
+        when(repositorio.findByIdAndContaUsuarioId(id, USUARIO)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> servico.detalhar(id))
+        assertThatThrownBy(() -> servico.detalhar(USUARIO, id))
                 .isInstanceOf(LancamentoNaoEncontradoException.class)
                 .hasMessageContaining(id.toString());
+        verify(repositorio, never()).findById(any());
     }
 
     @Test
     void deveAtualizarOsDadosDoLancamentoExistente() {
         UUID id = UUID.randomUUID();
         Lancamento existente = lancamentoExistente();
-        when(repositorio.findById(id)).thenReturn(Optional.of(existente));
-        when(contaServico.buscar(contaId)).thenReturn(conta);
+        when(repositorio.findByIdAndContaUsuarioId(id, USUARIO)).thenReturn(Optional.of(existente));
+        when(contaServico.buscar(USUARIO, contaId)).thenReturn(conta);
         when(categoriaServico.buscar(categoriaId)).thenReturn(categoria);
 
-        LancamentoResponse resposta = servico.atualizar(id, "Novo", new BigDecimal("99.90"),
+        LancamentoResponse resposta = servico.atualizar(USUARIO, id, "Novo", new BigDecimal("99.90"),
                 LocalDate.of(2026, 10, 2), TipoLancamento.RECEITA, contaId, categoriaId);
 
         assertThat(resposta.descricao()).isEqualTo("Novo");
@@ -115,22 +120,36 @@ class LancamentoServicoTest {
     }
 
     @Test
+    void naoDeveMoverLancamentoParaContaDeOutroUsuario() {
+        UUID id = UUID.randomUUID();
+        UUID contaDoOutro = UUID.randomUUID();
+        Lancamento existente = lancamentoExistente();
+        when(repositorio.findByIdAndContaUsuarioId(id, USUARIO)).thenReturn(Optional.of(existente));
+        when(contaServico.buscar(USUARIO, contaDoOutro)).thenThrow(new ContaNaoEncontradaException(contaDoOutro));
+
+        assertThatThrownBy(() -> servico.atualizar(USUARIO, id, "Novo", new BigDecimal("99.90"),
+                LocalDate.of(2026, 10, 2), TipoLancamento.RECEITA, contaDoOutro, categoriaId))
+                .isInstanceOf(ContaNaoEncontradaException.class);
+        assertThat(existente.getDescricao()).isEqualTo("Antigo");
+    }
+
+    @Test
     void deveRemoverLancamentoExistente() {
         UUID id = UUID.randomUUID();
         Lancamento existente = lancamentoExistente();
-        when(repositorio.findById(id)).thenReturn(Optional.of(existente));
+        when(repositorio.findByIdAndContaUsuarioId(id, USUARIO)).thenReturn(Optional.of(existente));
 
-        servico.remover(id);
+        servico.remover(USUARIO, id);
 
         verify(repositorio).delete(existente);
     }
 
     @Test
-    void naoDeveRemoverQuandoOLancamentoNaoExiste() {
+    void naoDeveRemoverQuandoOLancamentoNaoExisteOuEDeOutroUsuario() {
         UUID id = UUID.randomUUID();
-        when(repositorio.findById(id)).thenReturn(Optional.empty());
+        when(repositorio.findByIdAndContaUsuarioId(id, USUARIO)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> servico.remover(id))
+        assertThatThrownBy(() -> servico.remover(USUARIO, id))
                 .isInstanceOf(LancamentoNaoEncontradoException.class);
 
         verify(repositorio, never()).delete(any(Lancamento.class));
@@ -141,7 +160,7 @@ class LancamentoServicoTest {
         var filtro = new FiltroLancamento(null, null, null, null, null);
         var pagina = PageRequest.of(0, 10, Sort.by("conta.saldoInicial"));
 
-        assertThatThrownBy(() -> servico.pesquisar(filtro, pagina))
+        assertThatThrownBy(() -> servico.pesquisar(USUARIO, filtro, pagina))
                 .isInstanceOf(ParametroInvalidoException.class);
 
         verifyNoInteractions(repositorio);
@@ -154,7 +173,7 @@ class LancamentoServicoTest {
         when(repositorio.findAll(ArgumentMatchers.<Specification<Lancamento>>any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(existente), pageable, 1));
 
-        PaginaResponse<LancamentoResponse> resposta = servico.pesquisar(
+        PaginaResponse<LancamentoResponse> resposta = servico.pesquisar(USUARIO,
                 new FiltroLancamento(null, null, null, null, null), pageable);
 
         assertThat(resposta.conteudo()).hasSize(1);

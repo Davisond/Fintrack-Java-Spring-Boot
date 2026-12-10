@@ -20,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,16 +30,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.fintrack.UsuarioLogadoNosTestesWeb;
 import com.example.fintrack.comum.PaginaResponse;
 import com.example.fintrack.conta.ContaNaoEncontradaException;
 
 @WebMvcTest(LancamentoController.class)
+@Import(UsuarioLogadoNosTestesWeb.class)
 class LancamentoControllerTest {
 
     private static final String URL = "/api/v1/lancamentos";
     private static final UUID CONTA_ID = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
     private static final UUID CATEGORIA_ID = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
     private static final String PROBLEM_JSON = "application/problem+json";
+    private static final UUID USUARIO = UsuarioLogadoNosTestesWeb.ID;
 
     @Autowired
     private MockMvc mockMvc;
@@ -76,7 +80,7 @@ class LancamentoControllerTest {
     @Test
     void deveCriarLancamentoERetornar201ComLocation() throws Exception {
         UUID id = UUID.randomUUID();
-        when(servico.criar(any(), any(), any(), any(), any(), any())).thenReturn(resposta(id));
+        when(servico.criar(eq(USUARIO), any(), any(), any(), any(), any(), any())).thenReturn(resposta(id));
 
         mockMvc.perform(post(URL)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -92,7 +96,7 @@ class LancamentoControllerTest {
                 .andExpect(jsonPath("$.categoriaNome").value("Mercado"));
 
         ArgumentCaptor<BigDecimal> valor = ArgumentCaptor.forClass(BigDecimal.class);
-        verify(servico).criar(eq("Mercado"), valor.capture(), eq(LocalDate.of(2026, 10, 1)),
+        verify(servico).criar(eq(USUARIO), eq("Mercado"), valor.capture(), eq(LocalDate.of(2026, 10, 1)),
                 eq(TipoLancamento.DESPESA), eq(CONTA_ID), eq(CATEGORIA_ID));
         assertThat(valor.getValue()).isEqualByComparingTo("150.90");
     }
@@ -150,7 +154,7 @@ class LancamentoControllerTest {
 
     @Test
     void deveRetornar404QuandoAContaInformadaNaoExiste() throws Exception {
-        when(servico.criar(any(), any(), any(), any(), any(), any()))
+        when(servico.criar(eq(USUARIO), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new ContaNaoEncontradaException(CONTA_ID));
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
@@ -165,7 +169,7 @@ class LancamentoControllerTest {
     @Test
     void deveRetornar404NoFormatoPadraoQuandoOLancamentoNaoExiste() throws Exception {
         UUID id = UUID.randomUUID();
-        when(servico.detalhar(id)).thenThrow(new LancamentoNaoEncontradoException(id));
+        when(servico.detalhar(USUARIO, id)).thenThrow(new LancamentoNaoEncontradoException(id));
 
         mockMvc.perform(get(URL + "/" + id))
                 .andExpect(status().isNotFound())
@@ -186,7 +190,7 @@ class LancamentoControllerTest {
     @Test
     void deveRetornar500GenericoSemVazarDetalhesInternos() throws Exception {
         UUID id = UUID.randomUUID();
-        when(servico.detalhar(id)).thenThrow(new IllegalStateException("senha-do-banco"));
+        when(servico.detalhar(USUARIO, id)).thenThrow(new IllegalStateException("senha-do-banco"));
 
         mockMvc.perform(get(URL + "/" + id))
                 .andExpect(status().isInternalServerError())
@@ -201,7 +205,7 @@ class LancamentoControllerTest {
     @Test
     void deveListarComPaginaPadraoOrdenadaPorDataDecrescente() throws Exception {
         UUID id = UUID.randomUUID();
-        when(servico.pesquisar(any(), any())).thenReturn(paginaCom(resposta(id)));
+        when(servico.pesquisar(eq(USUARIO), any(), any())).thenReturn(paginaCom(resposta(id)));
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
@@ -210,7 +214,7 @@ class LancamentoControllerTest {
                 .andExpect(jsonPath("$.totalElementos").value(1));
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(servico).pesquisar(any(), pageable.capture());
+        verify(servico).pesquisar(eq(USUARIO), any(), pageable.capture());
         assertThat(pageable.getValue().getPageNumber()).isZero();
         assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
         assertThat(pageable.getValue().getSort().getOrderFor("data").getDirection())
@@ -219,7 +223,7 @@ class LancamentoControllerTest {
 
     @Test
     void devePassarOsFiltrosEAPaginacaoParaOServico() throws Exception {
-        when(servico.pesquisar(any(), any())).thenReturn(paginaCom());
+        when(servico.pesquisar(eq(USUARIO), any(), any())).thenReturn(paginaCom());
 
         mockMvc.perform(get(URL)
                         .param("contaId", CONTA_ID.toString())
@@ -233,7 +237,7 @@ class LancamentoControllerTest {
 
         ArgumentCaptor<FiltroLancamento> filtro = ArgumentCaptor.forClass(FiltroLancamento.class);
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(servico).pesquisar(filtro.capture(), pageable.capture());
+        verify(servico).pesquisar(eq(USUARIO), filtro.capture(), pageable.capture());
 
         assertThat(filtro.getValue()).isEqualTo(new FiltroLancamento(
                 CONTA_ID, null, TipoLancamento.DESPESA,
@@ -246,12 +250,12 @@ class LancamentoControllerTest {
 
     @Test
     void deveLimitarOTamanhoDaPaginaA100() throws Exception {
-        when(servico.pesquisar(any(), any())).thenReturn(paginaCom());
+        when(servico.pesquisar(eq(USUARIO), any(), any())).thenReturn(paginaCom());
 
         mockMvc.perform(get(URL).param("size", "1000")).andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(servico).pesquisar(any(), pageable.capture());
+        verify(servico).pesquisar(eq(USUARIO), any(), pageable.capture());
         assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
     }
 
@@ -269,14 +273,14 @@ class LancamentoControllerTest {
     @Test
     void deveAtualizarERetornar200() throws Exception {
         UUID id = UUID.randomUUID();
-        when(servico.atualizar(any(), any(), any(), any(), any(), any(), any())).thenReturn(resposta(id));
+        when(servico.atualizar(eq(USUARIO), any(), any(), any(), any(), any(), any(), any())).thenReturn(resposta(id));
 
         mockMvc.perform(put(URL + "/" + id).contentType(MediaType.APPLICATION_JSON)
                         .content(corpo("99.90", "2026-10-02", "RECEITA")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.toString()));
 
-        verify(servico).atualizar(eq(id), eq("Mercado"), any(), eq(LocalDate.of(2026, 10, 2)),
+        verify(servico).atualizar(eq(USUARIO), eq(id), eq("Mercado"), any(), eq(LocalDate.of(2026, 10, 2)),
                 eq(TipoLancamento.RECEITA), eq(CONTA_ID), eq(CATEGORIA_ID));
     }
 
@@ -288,13 +292,13 @@ class LancamentoControllerTest {
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        verify(servico).remover(id);
+        verify(servico).remover(USUARIO, id);
     }
 
     @Test
     void deveRetornar404AoRemoverLancamentoInexistente() throws Exception {
         UUID id = UUID.randomUUID();
-        doThrow(new LancamentoNaoEncontradoException(id)).when(servico).remover(id);
+        doThrow(new LancamentoNaoEncontradoException(id)).when(servico).remover(USUARIO, id);
 
         mockMvc.perform(delete(URL + "/" + id))
                 .andExpect(status().isNotFound())
