@@ -1,0 +1,69 @@
+# Integração contínua: a cada push ou pull request, roda o build completo com os testes
+# (o mesmo ./mvnw verify da máquina local) e confere que a imagem Docker é construída.
+# O repositório é só local, mas o arquivo é válido para o GitHub Actions (e para o "act").
+
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# um push novo no mesmo branch cancela a execução anterior, que ficou velha
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build e testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o Java 21 (com cache do Maven)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          # guarda o ~/.m2 entre execuções, com chave pelo hash do pom.xml
+          cache: maven
+
+      # o runner ubuntu-latest já tem Docker: os testes com Testcontainers sobem o PostgreSQL nele
+      - name: Build, testes e cobertura
+        run: ./mvnw -B verify
+
+      - name: Guardar o relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+
+  docker:
+    name: Imagem Docker
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Construir a imagem
+        run: docker build -t fintrack:ci .
+
+      - name: Conferir tamanho e usuário não-root
+        run: |
+          tamanho=$(docker image inspect fintrack:ci --format '{{.Size}}')
+          echo "Tamanho da imagem: $((tamanho / 1000000)) MB"
+          test "$tamanho" -lt 300000000
+          usuario=$(docker run --rm fintrack:ci id -u)
+          echo "uid dentro do container: $usuario"
+          test "$usuario" != "0"
