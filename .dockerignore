@@ -1,0 +1,15 @@
+# O que NÃO vai para o contexto do docker build: deixa o build mais rápido
+# e impede que segredos ou lixo local entrem na imagem.
+target/
+.git/
+.github/
+.idea/
+.vscode/
+docs/
+scripts/
+*.md
+.env
+.env.*
+requests.http
+docker-compose*.yml
+Dockerfile*

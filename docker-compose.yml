@@ -1,13 +1,22 @@
+# API + PostgreSQL. As variáveis ${...} vêm do arquivo .env (copie do .env.example).
+#
+#   docker compose up -d --build   # sobe tudo (a API espera o banco ficar saudável)
+#   docker compose up -d postgres  # só o banco, para rodar a API pela IDE ou pelo mvnw
+#   docker compose down            # derruba (os dados ficam no volume)
+#
+# As portas do lado do PC podem ser trocadas por DB_PORTA e API_PORTA (o scripts/verificar.sh
+# usa isso para subir uma cópia isolada sem colidir com a de desenvolvimento).
+
 services:
   postgres:
     image: postgres:16
-    container_name: fintrack
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "5433:5432"
+      # 5433 no PC para não colidir com um PostgreSQL instalado localmente
+      - "${DB_PORTA:-5433}:5432"
     volumes:
       - fintrack-dados:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +24,26 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api:
+    build: .
+    image: fintrack:latest
+    depends_on:
+      postgres:
+        # só inicia a API quando o healthcheck do banco passar (não basta o container existir)
+        condition: service_healthy
+    environment:
+      # dentro da rede do compose o banco se chama "postgres" e escuta na 5432
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+    ports:
+      - "${API_PORTA:-8081}:8081"
+    # o docker stop manda SIGTERM e espera até 30s (o graceful shutdown espera até 20s)
+    stop_grace_period: 30s
+    restart: unless-stopped
 
 volumes:
   fintrack-dados:
