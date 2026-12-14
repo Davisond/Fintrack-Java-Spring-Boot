@@ -84,6 +84,17 @@
 			<artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
 		</dependency>
 
+		<!-- cache (@Cacheable) com o Caffeine: cache em memória, com tamanho máximo e expiração -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-cache</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>com.github.ben-manes.caffeine</groupId>
+			<artifactId>caffeine</artifactId>
+		</dependency>
+
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
@@ -140,6 +151,12 @@
 					</execution>
 				</executions>
 			</plugin>
+			<!-- build nativo com GraalVM: só age com o profile "native" do spring-boot-starter-parent
+			     (./mvnw -Pnative native:compile); o build normal não muda. Ver Dockerfile.native. -->
+			<plugin>
+				<groupId>org.graalvm.buildtools</groupId>
+				<artifactId>native-maven-plugin</artifactId>
+			</plugin>
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
@@ -189,5 +206,37 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- Soma-se ao profile "native" do spring-boot-starter-parent (ativado com -Pnative).
+		     No executável nativo o Hibernate não pode gerar classes "proxy" em tempo de execução
+		     (usadas nos relacionamentos LAZY); com o enhance, as entidades são modificadas no build
+		     e carregam o comportamento lazy em si mesmas. Só no build nativo: o build normal e os
+		     testes não mudam. -->
+		<profile>
+			<id>native</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.hibernate.orm</groupId>
+						<artifactId>hibernate-maven-plugin</artifactId>
+						<version>${hibernate.version}</version>
+						<executions>
+							<execution>
+								<id>enhance</id>
+								<goals>
+									<goal>enhance</goal>
+								</goals>
+								<configuration>
+									<enableLazyInitialization>true</enableLazyInitialization>
+									<enableDirtyTracking>true</enableDirtyTracking>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 
 </project>

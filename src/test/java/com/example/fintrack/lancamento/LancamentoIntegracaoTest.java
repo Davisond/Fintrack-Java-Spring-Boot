@@ -19,6 +19,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -153,7 +154,44 @@ class LancamentoIntegracaoTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void loginDeveSerBloqueadoDepoisDeCincoSenhasErradasDoMesmoIp() throws Exception {
+        String email = "forca-bruta-" + UUID.randomUUID() + "@teste.com";
+        mockMvc.perform(post("/api/v1/auth/registro").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "email": "%s", "senha": "senha-certa-123" }
+                                """.formatted(email)))
+                .andExpect(status().isCreated());
+        String senhaErrada = """
+                { "email": "%s", "senha": "senha-errada-123" }
+                """.formatted(email);
+
+        // IP próprio deste teste, para o bloqueio não atingir os logins dos outros testes
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/v1/auth/login").with(doIp("192.0.2.50"))
+                            .contentType(MediaType.APPLICATION_JSON).content(senhaErrada))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // a sexta tentativa é recusada antes de conferir a senha, mesmo estando certa
+        mockMvc.perform(post("/api/v1/auth/login").with(doIp("192.0.2.50"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "email": "%s", "senha": "senha-certa-123" }
+                                """.formatted(email)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.status").value(429));
+    }
+
     // ---------- apoio ----------
+
+    private static RequestPostProcessor doIp(String ip) {
+        return requisicao -> {
+            requisicao.setRemoteAddr(ip);
+            return requisicao;
+        };
+    }
 
     /** Registra um usuário com e-mail único e devolve o token do login, como um cliente real faria. */
     private String registrarELogar(String apelido) throws Exception {

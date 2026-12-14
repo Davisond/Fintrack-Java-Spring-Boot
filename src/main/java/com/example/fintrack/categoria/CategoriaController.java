@@ -31,9 +31,7 @@ public class CategoriaController {
 
     @GetMapping
     public List<CategoriaResponse> listar() {
-        return servico.listar().stream()
-                .map(CategoriaResponse::de)
-                .toList();
+        return servico.listar();
     }
 
     @GetMapping("/{id}")

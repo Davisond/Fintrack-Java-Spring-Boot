@@ -555,3 +555,40 @@ Authorization: Bearer {{loginObs.response.body.$.token}}
 # aplicação uma linha "[meu-pedido-123] ... GET /api/v1/contas -> 401".
 GET {{api}}/contas
 X-Request-Id: meu-pedido-123
+
+
+# =====================================================================
+# PARTE 9: DESAFIOS DA ETAPA 9 (CSV, cache e limite de login)
+# Usa o token do bloco 8.5: execute o 8.4 e o 8.5 antes.
+# =====================================================================
+
+### 9.1 Relatório mensal em CSV
+# ESPERADO: 200, Content-Type text/csv e Content-Disposition com
+# filename="relatorio-2026-10.csv". Corpo: cabeçalho, uma linha por categoria e
+# as linhas de total (categoria vazia).
+GET {{api}}/relatorios/mensal/csv?ano=2026&mes=10
+Authorization: Bearer {{loginObs.response.body.$.token}}
+
+### 9.2 CSV com mês inválido
+# ESPERADO: 400 em application/problem+json (o erro não sai em CSV).
+GET {{api}}/relatorios/mensal/csv?ano=2026&mes=13
+Authorization: Bearer {{loginObs.response.body.$.token}}
+
+### 9.3 Listar categorias (execute 2 ou 3 vezes)
+# ESPERADO: 200. Só a primeira consulta o banco; as outras vêm do cache.
+GET {{api}}/categorias
+Authorization: Bearer {{loginObs.response.body.$.token}}
+
+### 9.4 Acertos e falhas do cache
+# ESPERADO: 200. Troque result:hit por result:miss para ver as idas ao banco.
+GET {{host}}/actuator/metrics/cache.gets?tag=cache:categorias&tag=result:hit
+Authorization: Bearer {{loginObs.response.body.$.token}}
+
+### 9.5 Senha errada (execute 6 vezes)
+# ESPERADO: 401 nas 5 primeiras; da 6ª em diante, 429 com o cabeçalho
+# Retry-After. A partir daí, até o login com a senha certa (8.5) recebe 429
+# por 15 minutos (ou reinicie a aplicação).
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "observabilidade@exemplo.com", "senha": "senha-errada-123" }

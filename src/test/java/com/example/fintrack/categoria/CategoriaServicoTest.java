@@ -36,7 +36,9 @@ class CategoriaServicoTest {
                 new Categoria("Moradia", "#3366CC"));
         when(repositorio.findAll(Sort.by("nome"))).thenReturn(categorias);
 
-        assertThat(servico.listar()).containsExactlyElementsOf(categorias);
+        assertThat(servico.listar())
+                .extracting(CategoriaResponse::nome)
+                .containsExactly("Alimentação", "Moradia");
     }
 
     @Test

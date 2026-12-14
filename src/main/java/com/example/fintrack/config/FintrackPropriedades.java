@@ -3,6 +3,7 @@ package com.example.fintrack.config;
 import java.time.Duration;
 
 import org.hibernate.validator.constraints.time.DurationMin;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -19,10 +20,16 @@ import jakarta.validation.constraints.Size;
  */
 @ConfigurationProperties(prefix = "fintrack")
 @Validated
+// Build nativo (GraalVM): o Hibernate Validator lê por reflexão os campos dos records aninhados
+// para validar o @Min, o @Size etc., e no executável nativo só existe a reflexão declarada no
+// build. Sem esta linha, a versão nativa falha ao subir (MissingReflectionRegistrationError).
+@RegisterReflectionForBinding({ FintrackPropriedades.Jwt.class, FintrackPropriedades.Paginacao.class,
+        FintrackPropriedades.Relatorio.class, FintrackPropriedades.Login.class })
 public record FintrackPropriedades(
         @Valid @NotNull Jwt jwt,
         @Valid @NotNull Paginacao paginacao,
-        @Valid @NotNull Relatorio relatorio) {
+        @Valid @NotNull Relatorio relatorio,
+        @Valid @NotNull Login login) {
 
     /**
      * @param segredo   chave do HS256, vinda da variável de ambiente JWT_SECRET. O HS256 pede
@@ -41,5 +48,16 @@ public record FintrackPropriedades(
 
     /** @param mesesRetroativosMaximos até quantos meses antes do mês atual o relatório mensal aceita */
     public record Relatorio(@Min(1) int mesesRetroativosMaximos) {
+    }
+
+    /**
+     * Limite de tentativas de login com falha, por IP.
+     *
+     * @param maxFalhas quantas falhas seguidas são aceitas dentro da janela; a seguinte é recusada (429)
+     * @param janela    duração da janela, contada a partir da primeira falha
+     */
+    public record Login(
+            @Min(1) int maxFalhas,
+            @NotNull @DurationMin(seconds = 1, message = "precisa ser positiva") Duration janela) {
     }
 }

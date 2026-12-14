@@ -29,6 +29,12 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  cache:
+    cache-names: categorias
+    caffeine:
+      # até 100 entradas, cada uma vale por 10 minutos depois de gravada (rede de segurança
+      # caso alguma escrita escape do @CacheEvict); recordStats alimenta as métricas cache.*
+      spec: maximumSize=100,expireAfterWrite=10m,recordStats
 
 fintrack:
   jwt:
@@ -38,6 +44,10 @@ fintrack:
     tamanho-maximo: 100
   relatorio:
     meses-retroativos-maximos: 60
+  login:
+    # 5 senhas erradas do mesmo IP em 15 minutos bloqueiam o login desse IP até a janela acabar
+    max-falhas: 5
+    janela: 15m
 
 management:
   endpoints:

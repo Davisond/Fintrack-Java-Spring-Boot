@@ -29,7 +29,9 @@ class FintrackPropriedadesTest {
                     "fintrack.jwt.segredo=segredo-falso-so-para-testes-com-mais-de-32-bytes",
                     "fintrack.jwt.expiracao=1h",
                     "fintrack.paginacao.tamanho-maximo=100",
-                    "fintrack.relatorio.meses-retroativos-maximos=60");
+                    "fintrack.relatorio.meses-retroativos-maximos=60",
+                    "fintrack.login.max-falhas=5",
+                    "fintrack.login.janela=15m");
 
     @Test
     void deveLerOsValoresValidosDoArquivoDeConfiguracao() {
@@ -39,6 +41,8 @@ class FintrackPropriedadesTest {
             assertThat(propriedades.jwt().expiracao()).isEqualTo(Duration.ofHours(1));
             assertThat(propriedades.paginacao().tamanhoMaximo()).isEqualTo(100);
             assertThat(propriedades.relatorio().mesesRetroativosMaximos()).isEqualTo(60);
+            assertThat(propriedades.login().maxFalhas()).isEqualTo(5);
+            assertThat(propriedades.login().janela()).isEqualTo(Duration.ofMinutes(15));
         });
     }
 
@@ -48,7 +52,9 @@ class FintrackPropriedadesTest {
             "fintrack.paginacao.tamanho-maximo,           0,     paginacao.tamanhoMaximo",
             "fintrack.relatorio.meses-retroativos-maximos, -3,   relatorio.mesesRetroativosMaximos",
             "fintrack.jwt.expiracao,                      -1h,   jwt.expiracao",
-            "fintrack.jwt.segredo,                        curto, jwt.segredo"
+            "fintrack.jwt.segredo,                        curto, jwt.segredo",
+            "fintrack.login.max-falhas,                   0,     login.maxFalhas",
+            "fintrack.login.janela,                       0s,    login.janela"
     })
     void naoDeveSubirComValorInvalido(String propriedade, String valor, String campo) {
         contexto.withPropertyValues(propriedade + "=" + valor).run(ctx -> {
@@ -67,7 +73,9 @@ class FintrackPropriedadesTest {
                 .withPropertyValues(
                         "fintrack.jwt.expiracao=1h",
                         "fintrack.paginacao.tamanho-maximo=100",
-                        "fintrack.relatorio.meses-retroativos-maximos=60")
+                        "fintrack.relatorio.meses-retroativos-maximos=60",
+                        "fintrack.login.max-falhas=5",
+                        "fintrack.login.janela=15m")
                 .run(ctx -> assertThat(ctx).hasFailed());
     }
 }

@@ -1,10 +1,12 @@
 package com.example.fintrack.relatorio;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,6 +69,31 @@ class RelatorioControllerTest {
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Parâmetro inválido"))
                 .andExpect(jsonPath("$.detail").value("O mês deve estar entre 1 e 12"));
+    }
+
+    @Test
+    void deveExportarORelatorioEmCsvComoArquivoParaDownload() throws Exception {
+        when(servico.mensal(USUARIO, 2026, 10)).thenReturn(new RelatorioMensalResponse(
+                2026, 10, new BigDecimal("5000.00"), new BigDecimal("1200.00"),
+                List.of(new TotalCategoriaResponse(UUID.randomUUID(), "Moradia", "#3366CC",
+                        TipoLancamento.DESPESA, new BigDecimal("1200.00")))));
+
+        mockMvc.perform(get(URL + "/csv").param("ano", "2026").param("mes", "10"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(header().string("Content-Disposition", containsString("relatorio-2026-10.csv")))
+                .andExpect(content().string(containsString("ano,mes,tipo,categoria,total\r\n")))
+                .andExpect(content().string(containsString("2026,10,DESPESA,Moradia,1200.00\r\n")));
+    }
+
+    @Test
+    void erroNoCsvDeveSairNoFormatoProblemDetailsMesmoPedindoCsv() throws Exception {
+        when(servico.mensal(USUARIO, 2026, 13)).thenThrow(new ParametroInvalidoException("O mês deve estar entre 1 e 12"));
+
+        mockMvc.perform(get(URL + "/csv").param("ano", "2026").param("mes", "13").accept("text/csv"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Parâmetro inválido"));
     }
 
     @Test

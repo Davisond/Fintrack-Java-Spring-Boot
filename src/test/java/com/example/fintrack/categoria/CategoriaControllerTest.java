@@ -106,8 +106,8 @@ class CategoriaControllerTest {
     @Test
     void deveListarCategorias() throws Exception {
         when(servico.listar()).thenReturn(List.of(
-                categoria(UUID.randomUUID(), "Alimentação", "#FF8800"),
-                categoria(UUID.randomUUID(), "Moradia", "#3366CC")));
+                new CategoriaResponse(UUID.randomUUID(), "Alimentação", "#FF8800"),
+                new CategoriaResponse(UUID.randomUUID(), "Moradia", "#3366CC")));
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
