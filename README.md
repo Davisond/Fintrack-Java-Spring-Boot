@@ -1,6 +1,36 @@
 # FinTrack
 
-API de finanças pessoais em Java 21 + Spring Boot 3.
+API de finanças pessoais em Java 21 + Spring Boot 4: contas, categorias,
+lançamentos e relatório mensal, com login por JWT e PostgreSQL.
+
+## Início rápido
+
+Precisa só de **Docker** (Docker Desktop no Windows/macOS) e **Git**.
+
+```bash
+git clone <url-do-repositorio> fintrack && cd fintrack
+cp .env.example .env            # troque DB_PASSWORD e JWT_SECRET (openssl rand -base64 48)
+docker compose up -d --build    # sobe PostgreSQL + API (a primeira vez demora: baixa e compila)
+curl http://localhost:8081/actuator/health   # {"status":"UP",...}
+```
+
+- API em `http://localhost:8081/api/v1` (todas as rotas, menos registro e login,
+  pedem `Authorization: Bearer <token>`). Roteiro de chamadas: `requests.http`.
+- Documentação interativa (Swagger): `http://localhost:8081/swagger-ui.html`, só no
+  profile `dev` (o compose sobe em `prod`; use `SPRING_PROFILES_ACTIVE=dev` no `.env`
+  para ligar).
+- Parar: `docker compose down` (os dados ficam no volume; `down -v` apaga).
+
+**Para desenvolver** (API pela IDE ou pelo Maven, banco no Docker; precisa do JDK 21):
+```bash
+docker compose up -d postgres   # só o banco, na porta 5433
+./mvnw spring-boot:run          # API na 8081, profile dev
+./mvnw clean verify             # testes (precisa do Docker ligado: Testcontainers)
+bash scripts/verificar.sh       # pipeline completo: testes + Docker + smoke test
+```
+
+Arquitetura, decisões e o que eu faria diferente: [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
+As seções abaixo registram, etapa por etapa, o que foi feito e por quê.
 
 ## Etapa 0: setup
 
@@ -718,3 +748,271 @@ curl -i localhost:8081/api/v1/contas -H "X-Request-Id: teste-1"
 SPRING_PROFILES_ACTIVE=prod ./mvnw spring-boot:run            # sem SQL, sem DEBUG, sem Swagger
 FINTRACK_PAGINACAO_TAMANHOMAXIMO=-1 ./mvnw spring-boot:run    # APPLICATION FAILED TO START
 ```
+
+
+
+## Etapa 9: entrega final
+
+Objetivo: qualquer pessoa clona o repositório e roda o projeto com um comando
+(ver **Início rápido**, no topo). Arquivos novos: `Dockerfile`, `.dockerignore`,
+`scripts/verificar.sh`, `.github/workflows/ci.yml` e `docs/ARQUITETURA.md`; o
+`docker-compose.yml` ganhou o serviço da API.
+
+### Dockerfile (multi-stage)
+Dois estágios:
+1. **build** (`eclipse-temurin:21-jdk-alpine`): baixa as dependências, empacota o jar
+   (`-DskipTests`: os testes rodam no `verify` do script e da CI, porque os de integração
+   precisam de Docker, que não existe dentro do build) e separa o jar em camadas
+   (`java -Djarmode=tools ... extract --layers`).
+2. **execução** (`alpine:3.22`): só o JRE e a aplicação. O JDK, o Maven, o código-fonte e
+   o cache de dependências ficam no estágio 1.
+
+| Exigência | Como foi atendida |
+|---|---|
+| Imagem enxuta (< 300 MB) | JRE montado com **jlink**: o `jdeps` lista os módulos que a aplicação usa e o `jlink` gera um runtime só com eles (61 MB, contra 158 MB do JRE completo). Medido: `docker images` mostra **244 MB** (com o JRE padrão eram 422 MB) |
+| Usuário não-root | `adduser -S fintrack` + `USER fintrack`. `docker run --rm fintrack:latest id` → `uid=100(fintrack)` |
+| `HEALTHCHECK` | `wget` em `/actuator/health` a cada 10 s, com 60 s de tolerância na subida |
+
+Outros detalhes:
+- **Camadas por frequência de mudança:** dependências (64 MB, mudam pouco) numa camada e
+  o código da aplicação (~100 KB) em outra. Num rebuild depois de mudar só o código, o
+  Docker reaproveita a camada grande.
+- **Cache do Maven entre builds:** `RUN --mount=type=cache,target=/root/.m2`.
+- **`CMD` e não `ENTRYPOINT`:** assim `docker run <imagem> id` executa o `id` no lugar da
+  aplicação (como pede a verificação da rubrica). Na forma de lista (`["java", ...]`), o
+  Java é o processo 1 do container e recebe direto o SIGTERM do `docker stop`, o que faz
+  o graceful shutdown da Etapa 8 funcionar.
+- **`-XX:MaxRAMPercentage=75`:** a heap acompanha o limite de memória do container, em vez
+  de a JVM calcular pela memória da máquina inteira.
+- **`.dockerignore`:** `target/`, `.git/`, `.env`, `docs/` e afins ficam fora do contexto do
+  build. O `.env` nunca entra numa imagem.
+- **Fim de linha:** o `.gitattributes` força LF em `mvnw`, `*.sh` e `Dockerfile`, e o
+  Dockerfile ainda remove `\r` do `mvnw` (um checkout no Windows pode trazer CRLF, que
+  quebra scripts no Linux).
+
+### docker-compose.yml
+Dois serviços:
+- **`postgres`**: o mesmo das etapas anteriores, com healthcheck `pg_isready`.
+- **`api`**: `build: .` (o Dockerfile acima), `depends_on` com
+  `condition: service_healthy` (a API só inicia depois que o banco **responde**, e não
+  apenas quando o container dele existe), `SPRING_PROFILES_ACTIVE=prod` por padrão,
+  `stop_grace_period: 30s` (maior que os 20 s do graceful shutdown) e
+  `restart: unless-stopped`.
+
+As variáveis vêm do `.env` (fora do Git); o `.env.example` versionado tem todas, com
+valores de exemplo que já funcionam. Dentro da rede do compose, a API acessa o banco por
+`jdbc:postgresql://postgres:5432/...` (nome do serviço e porta interna).
+
+Mudanças em relação ao compose anterior:
+- saiu o `container_name: fintrack`: com nome fixo, não dá para subir duas cópias do
+  compose ao mesmo tempo (o `verificar.sh` precisa). O container do banco agora se chama
+  `fintrack-postgres-1`, e o volume (`fintrack_fintrack-dados`) continua o mesmo, com os
+  dados;
+- as portas do lado do PC são configuráveis (`DB_PORTA`, padrão 5433; `API_PORTA`,
+  padrão 8081);
+- para desenvolver só com o banco: `docker compose up -d postgres`.
+
+**Reprodutibilidade, verificada:** cópia limpa do projeto em outra pasta, só com os
+arquivos versionados, `cp .env.example .env` e `docker compose up -d --build`:
+os dois containers ficaram `healthy` em 1min35s (primeira vez: baixa as imagens e
+compila) e `/actuator/health` respondeu `{"status":"UP"}` com o componente `banco`. O
+teste usou `DB_PORTA`/`API_PORTA` alternativas só para não colidir com o banco de
+desenvolvimento já em execução.
+
+### scripts/verificar.sh
+Pipeline local de qualidade, em 4 passos. Termina com código 0 só se tudo passar:
+1. `./mvnw clean verify` (todos os testes + cobertura mínima);
+2. `docker compose up -d --build --wait`: o `--wait` só volta quando os healthchecks do
+   banco **e da API** estão `healthy`;
+3. smoke test com `curl`: health `UP`, `401` sem token, registro, login, conta,
+   categoria, lançamento, relatório mensal (confere `totalDespesas = 150.90`) e o CSV;
+4. derruba tudo com `docker compose down -v`, num `trap ... EXIT`, então roda também
+   quando um passo falha.
+
+O compose da verificação é **isolado** do de desenvolvimento: outro nome de projeto
+(`COMPOSE_PROJECT_NAME=fintrack-verificacao`, logo outros containers e outro volume) e
+outras portas (55433 e 58081). O banco de desenvolvimento não é tocado, e o volume da
+verificação é apagado no fim. O JSON é lido com `sed`, sem depender do `jq`.
+
+```bash
+bash scripts/verificar.sh   # Git Bash no Windows, ou terminal no Linux/macOS
+```
+
+Medido: 3min26s do começo ao fim, código de saída `0`:
+```
+==> 3/4 Smoke test
+    ok: health UP
+    ok: sem token: 401
+    ok: registro
+    ok: login (token recebido)
+    ok: conta e categoria criadas
+    ok: lançamento criado
+    ok: relatório mensal: totalDespesas = 150.90
+    ok: relatório em CSV
+==> 4/4 Tudo certo
+==> Derrubando o compose da verificação (containers e volume)
+```
+
+### CI (`.github/workflows/ci.yml`)
+Roda a cada push em `main`/`master`, a cada pull request e sob demanda. Dois jobs:
+1. **Build e testes:** Java 21 (Temurin) com `cache: maven` (guarda o `~/.m2` com chave
+   pelo hash do `pom.xml`) e `./mvnw -B verify`. O runner `ubuntu-latest` já tem Docker,
+   então os testes com Testcontainers funcionam lá. O relatório do JaCoCo fica guardado
+   como artefato.
+2. **Imagem Docker** (só se o 1 passar): `docker build` e confere tamanho < 300 MB e
+   usuário não-root.
+
+O repositório é só local, então a CI nunca rodou no GitHub. O YAML foi validado com o
+SnakeYAML (o leitor de YAML que vem com o Spring Boot): o arquivo é válido e tem os 2
+jobs com os passos esperados. Para rodar localmente, existe o
+[`act`](https://github.com/nektos/act).
+
+`concurrency` cancela uma execução antiga quando chega um push novo no mesmo branch, e
+`permissions: contents: read` dá ao job só a permissão de ler o código.
+
+### Documentação da arquitetura
+O [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) tem o diagrama das camadas, o caminho de
+uma requisição, o desenho da implantação, 8 decisões em formato de ADR curto (contexto,
+decisão, consequências) e o que eu faria diferente.
+
+### Desafios opcionais
+
+#### Cache com Caffeine em `GET /api/v1/categorias`
+- `spring-boot-starter-cache` + `caffeine`; a `CacheConfig` liga o `@EnableCaching`, e o
+  Spring Boot monta o `CaffeineCacheManager` a partir de `spring.cache.*`:
+  `maximumSize=100,expireAfterWrite=10m,recordStats`.
+- `CategoriaServico.listar()` tem `@Cacheable("categorias")`: a primeira chamada vai ao
+  banco, as seguintes devolvem a lista guardada. `criar`, `atualizar` e `remover` têm
+  `@CacheEvict(allEntries = true)`: toda escrita esvazia o cache.
+- O serviço passou a devolver `List<CategoriaResponse>` (records imutáveis) em vez de
+  entidades: guardar entidades JPA num cache é perigoso, porque elas ficam desligadas da
+  sessão e quem as recebe poderia alterá-las.
+- Funciona porque as categorias são as mesmas para todos os usuários. As contas e os
+  lançamentos, que são por usuário, não têm cache.
+- O `expireAfterWrite=10m` é uma rede de segurança: se alguma escrita escapar do
+  `@CacheEvict`, a lista se corrige sozinha em até 10 minutos.
+- O `recordStats` alimenta as métricas `cache.gets` (com tag `result=hit/miss`) no
+  `/actuator/metrics`.
+- **Teste (`CategoriaCacheTest`):** o cache só existe no proxy que o Spring cria em volta
+  do serviço, então o teste sobe um contexto mínimo (`ApplicationContextRunner` com o
+  serviço real, a `CacheConfig` e a autoconfiguração de cache) e um repositório mock que
+  conta as consultas: 3 listagens = 1 consulta; depois de `criar`, a listagem traz a
+  categoria nova; `atualizar` e `remover` também esvaziam.
+
+#### Relatório em CSV: `GET /api/v1/relatorios/mensal/csv?ano=&mes=`
+O mesmo relatório (mesmas validações e mesmo filtro por usuário), como arquivo:
+```
+ano,mes,tipo,categoria,total
+2026,10,RECEITA,Salário,5000.00
+2026,10,DESPESA,Moradia,1200.00
+2026,10,RECEITA,,5000.00
+2026,10,DESPESA,,1350.90
+```
+- Padrão RFC 4180: vírgula entre colunas, ponto decimal, linhas terminadas em CRLF. As
+  duas últimas linhas (categoria vazia) são os totais do mês por tipo.
+- Resposta `text/csv; charset=UTF-8` com
+  `Content-Disposition: attachment; filename="relatorio-2026-10.csv"`: o navegador baixa o
+  arquivo.
+- **Injeção de CSV:** o nome da categoria é digitado pelo usuário. Um nome como
+  `=HYPERLINK(...)` seria executado como fórmula ao abrir o arquivo no Excel. O
+  `RelatorioCsv` põe um apóstrofo na frente de textos que começam com `=`, `+`, `-`, `@`
+  (a planilha trata como texto) e põe entre aspas os que têm vírgula, aspas ou quebra de
+  linha.
+- Erro (mês inválido, por exemplo) continua saindo em Problem Details, mesmo com
+  `Accept: text/csv`.
+- Testes: `RelatorioCsvTest` (formato exato, mês vazio e 7 casos de proteção de texto) e
+  2 testes novos no `RelatorioControllerTest`.
+
+#### Limite de tentativas no login (rate limit)
+O `LimiteDeLoginFiltro` protege o `POST /api/v1/auth/login` contra força bruta:
+- conta as **falhas** (respostas `401`) por IP. Depois de **5 falhas em 15 minutos**
+  (`fintrack.login.max-falhas` e `fintrack.login.janela`, validados como as outras
+  propriedades), o login desse IP responde **`429 Too Many Requests`** em Problem Details,
+  com o cabeçalho `Retry-After` (segundos até liberar), até a janela acabar, **mesmo com a
+  senha certa**;
+- só falhas contam: quem acerta a senha nunca é bloqueado, e um login bem-sucedido zera a
+  contagem;
+- o IP é o `getRemoteAddr()`. O cabeçalho `X-Forwarded-For` é ignorado de propósito,
+  porque qualquer cliente pode inventá-lo e trocar de "IP" a cada tentativa. Atrás de um
+  proxy confiável, o certo seria configurar `server.forward-headers-strategy`;
+- as contagens ficam num cache Caffeine (no máximo 10 mil IPs). Com mais de uma instância
+  da API, cada uma contaria separado; aí elas iriam para um armazenamento compartilhado
+  (Redis);
+- o bloqueio vai para o log em `WARN`, **sem o IP** (endereço IP é dado pessoal).
+
+Testes: `LimiteDeLoginFiltroTest` (unitário, com um relógio que o teste avança: bloqueia
+na 4ª tentativa com limite 3, libera quando a janela acaba, sucesso zera, um IP não afeta
+outro, sucessos nunca bloqueiam, outras rotas não são filtradas) e, no
+`LancamentoIntegracaoTest`, 5 senhas erradas seguidas de uma certa → `429` com
+`Retry-After`.
+
+#### Build nativo com GraalVM
+O `Dockerfile.native` compila a API para um executável nativo (sem JVM) com GraalVM:
+```bash
+docker build -f Dockerfile.native -t fintrack:nativo .
+```
+- O `pom.xml` ganhou o `native-maven-plugin` (versão gerenciada pelo Spring Boot). O
+  profile `native` do Spring Boot liga o processamento AOT, que gera, no build, o código
+  de configuração que normalmente seria descoberto por reflexão na hora de subir.
+- O build nativo é pesado: de **5 a 9 minutos** e cerca de **7,5 GB de RAM** no pico. Por
+  isso ele fica fora do CI e do `verificar.sh`: o build normal (JVM) continua sendo o
+  oficial.
+
+Números medidos (mesma máquina, perfil `prod`, banco já de pé):
+
+| | JVM (`Dockerfile`) | Nativo (`Dockerfile.native`) |
+|---|---|---|
+| Subida (`Started FintrackApplication in`) | 7,7 a 8,7 s | **0,87 a 1,06 s** |
+| Memória em uso (`docker stats`) | 323 a 357 MiB | **113 a 121 MiB** |
+| Imagem (`docker images`) | **244 MB** | 387 MB |
+| Tempo de build | ~1,5 min | 5 a 9 min |
+
+A imagem nativa ficou maior porque roda sobre `debian:bookworm-slim` (o executável precisa
+da glibc) e o executável carrega tudo dentro dele; a da JVM usa Alpine com um JRE recortado
+pelo `jlink`.
+
+**O que precisou de ajuste.** No nativo, só existe em tempo de execução o que o compilador
+consegue ver no build. Tudo o que o Java faz por reflexão (criar objeto pelo nome da classe,
+ler campo pelo nome) precisa ser declarado antes, como "dica" (*hint*). Cada problema abaixo
+apareceu só rodando a versão nativa; os testes na JVM passavam:
+
+1. **Configuração tipada:** a aplicação nem subia, com `MissingReflectionRegistrationError`
+   no campo `tamanhoMaximo` de `FintrackPropriedades.Paginacao`. O Hibernate Validator lê
+   os campos dos records internos por reflexão para validar. Correção:
+   `@RegisterReflectionForBinding` com os quatro records em `FintrackPropriedades`.
+2. **Arrays de parâmetros do Hibernate:** `Cannot reflectively instantiate the array class
+   'java.util.UUID[]'` ao montar o `entityManagerFactory`. Correção: a `NativoConfig`
+   registra os tipos de array usados nas consultas (`UUID[]`, `BigDecimal[]`,
+   `LocalDate[]`...).
+3. **Validador próprio:** toda requisição com valor em dinheiro dava 500, com
+   `NoSuchMethodException: ValorMonetarioValidator.<init>()`. O Bean Validation cria o
+   validador do `@ValorMonetario` pelo construtor, via reflexão. Correção: dica de
+   construtor na `NativoConfig`.
+4. **Erros de validação:** um corpo inválido devolvia o erro padrão do Spring em vez do
+   Problem Details, com `Failure in @ExceptionHandler TratadorDeErros#handleException` no
+   log. O Jackson não conseguia serializar o record `ErroDeCampo` (a lista `erros`).
+   Correção: `@RegisterReflectionForBinding(TratadorDeErros.ErroDeCampo.class)` na
+   `NativoConfig`.
+5. **Proxies LAZY do Hibernate:** criar conta ou lançamento dava 500 com
+   `HibernateException: Generation of HibernateProxy instances at runtime is not allowed
+   when the configured BytecodeProvider is 'none'`. Os relacionamentos
+   `@ManyToOne(fetch = LAZY)` usam classes "proxy" que o Hibernate gera enquanto o programa
+   roda, e o nativo não permite gerar classes nessa hora. Correção: o
+   `hibernate-maven-plugin` (goal `enhance`, com `enableLazyInitialization`) no profile
+   `native` do `pom.xml`. Ele modifica as entidades **no build**, que passam a carregar o
+   comportamento lazy dentro delas mesmas. Fica só no profile `native`, então o build
+   normal e os testes não mudam.
+
+**Resultado:** com os cinco ajustes, o fluxo inteiro funciona na versão nativa, sem nenhuma
+linha `ERROR` no log. Testado à mão contra o banco de desenvolvimento: health, registro,
+login, `401` sem token, criar conta, categoria e lançamento, buscar, listar com filtro e
+ordenação, `PUT`, saldo calculado, relatório e CSV, `400` com a lista de campos, `400` para
+3 casas decimais, `409` ao excluir conta em uso, métrica `fintrack.lancamentos.criados`,
+`429` do limite de login e desligamento gracioso.
+
+**Limite conhecido:** os testes automáticos (`./mvnw verify`) rodam na JVM. Rodar a suíte
+como nativa (`-PnativeTest`) não foi feito, porque cada build leva vários minutos e quase
+toda a RAM da máquina. Um problema de reflexão novo só aparece rodando a imagem nativa.
+
+### Testes da etapa
+Total: 199 testes (eram 175); cobertura de 100% das linhas nos seis serviços.

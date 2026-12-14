@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1
+#
+# Desafio opcional: a API compilada para um executável nativo com GraalVM (sem JVM).
+#
+#   docker build -f Dockerfile.native -t fintrack:nativo .
+#
+# Sobe em uma fração do tempo da versão JVM e usa menos memória, ao custo de um build bem
+# mais demorado (vários minutos e alguns GB de RAM). A imagem principal continua sendo a
+# do Dockerfile (JVM); esta é uma alternativa.
+
+# ---------- estágio 1: compilação nativa ----------
+FROM ghcr.io/graalvm/native-image-community:25 AS build
+WORKDIR /build
+
+COPY mvnw pom.xml ./
+COPY .mvn/ .mvn/
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q dependency:go-offline
+
+COPY src/ src/
+# -Pnative liga o processamento AOT do Spring (gera em tempo de build o que seria descoberto
+# por reflexão em tempo de execução) e o native:compile chama o native-image da GraalVM
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -Pnative -DskipTests native:compile \
+    && cp target/fintrack /build/fintrack
+
+# ---------- estágio 2: execução ----------
+# o executável é ligado à glibc, então a base precisa tê-la (o Alpine usa musl e não serve)
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends wget \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system fintrack && useradd --system --gid fintrack fintrack
+WORKDIR /app
+COPY --from=build /build/fintrack ./fintrack
+
+USER fintrack
+EXPOSE 8081
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
+    CMD wget -qO- http://localhost:8081/actuator/health > /dev/null || exit 1
+
+CMD ["./fintrack"]
