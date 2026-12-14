@@ -1,11 +1,23 @@
+
+# Configuração comum a todos os ambientes. Cada profile (application-dev.yml,
+# application-test.yml, application-prod.yml) acrescenta ou sobrescreve só o que muda.
+
 server:
   port: 8081
+  # ao receber SIGTERM, para de aceitar requisições novas e espera as que estão em andamento
+  shutdown: graceful
 
 spring:
   application:
     name: fintrack
+  profiles:
+    # sem SPRING_PROFILES_ACTIVE, roda como desenvolvimento
+    default: dev
   config:
     import: optional:file:.env[.properties]
+  lifecycle:
+    # tempo máximo de espera pelas requisições em andamento no desligamento
+    timeout-per-shutdown-phase: 20s
   datasource:
     url: jdbc:postgresql://localhost:5433/${DB_NAME:fintrack}
     username: ${DB_USER:fintrack}
@@ -17,13 +29,34 @@ spring:
   mvc:
     problemdetails:
       enabled: true
-  data:
-    web:
-      pageable:
-        default-page-size: 20
-        max-page-size: 100
 
 fintrack:
   jwt:
     segredo: ${JWT_SECRET}
-    validade: 1h
+    expiracao: 1h
+  paginacao:
+    tamanho-maximo: 100
+  relatorio:
+    meses-retroativos-maximos: 60
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics
+  endpoint:
+    health:
+      # lista os componentes (banco, db, diskSpace...) com o status de cada um
+      show-components: always
+      # detalhes (versão do schema, espaço em disco...) só para quem mandar token
+      show-details: when-authorized
+  info:
+    # /actuator/info mostra a versão do Java e os dados do build (build-info no pom.xml)
+    java:
+      enabled: true
+
+logging:
+  pattern:
+    # o Spring Boot insere este trecho em toda linha de log; %X{requestId} lê o MDC
+    # preenchido pelo RequestIdFiltro (fora de uma requisição, sai vazio)
+    correlation: "[%X{requestId:-}] "

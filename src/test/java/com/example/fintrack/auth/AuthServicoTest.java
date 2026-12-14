@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.Duration;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import com.example.fintrack.config.JwtPropriedades;
+import com.example.fintrack.PropriedadesDeTeste;
 import com.example.fintrack.usuario.Usuario;
 import com.example.fintrack.usuario.UsuarioRepository;
 
@@ -47,9 +46,7 @@ class AuthServicoTest {
     void criarServico() {
         // o construtor gera o hash usado quando o e-mail não existe
         when(passwordEncoder.encode("senha-que-nenhum-usuario-tem")).thenReturn(HASH_FALSO);
-        JwtPropriedades propriedades = new JwtPropriedades(
-                "segredo-falso-so-para-testes-com-mais-de-32-bytes", Duration.ofHours(1));
-        servico = new AuthServico(usuarios, passwordEncoder, tokenServico, propriedades);
+        servico = new AuthServico(usuarios, passwordEncoder, tokenServico, PropriedadesDeTeste.padrao());
     }
 
     // ---------- registro ----------

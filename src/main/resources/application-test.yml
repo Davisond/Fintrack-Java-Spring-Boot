@@ -1,0 +1,7 @@
+# Testes automatizados (ativado em src/test/resources/application.properties).
+# Saída do build enxuta: só avisos e erros, mais os logs da própria aplicação.
+
+logging:
+  level:
+    root: WARN
+    com.example.fintrack: INFO

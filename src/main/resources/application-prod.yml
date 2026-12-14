@@ -1,0 +1,33 @@
+# Produção: logs em INFO, nenhum SQL e nenhum detalhe interno nas respostas.
+
+spring:
+  jpa:
+    show-sql: false
+
+server:
+  error:
+    # respostas de erro do próprio servidor nunca levam stack trace, mensagem da exceção
+    # nem detalhes de validação (os erros da API já saem em Problem Details pelo TratadorDeErros)
+    include-stacktrace: never
+    include-exception: false
+    include-message: never
+    include-binding-errors: never
+
+management:
+  endpoint:
+    health:
+      # em produção, nem com token: só o status de cada componente
+      show-details: never
+
+# documentação interativa da API desligada: não expõe a lista de rotas e modelos
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.example.fintrack: INFO
+    org.hibernate.SQL: WARN

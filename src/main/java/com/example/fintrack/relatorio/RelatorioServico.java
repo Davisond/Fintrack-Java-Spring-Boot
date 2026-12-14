@@ -1,6 +1,7 @@
 package com.example.fintrack.relatorio;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Map;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.fintrack.comum.ParametroInvalidoException;
+import com.example.fintrack.config.FintrackPropriedades;
 import com.example.fintrack.lancamento.LancamentoRepository;
 import com.example.fintrack.lancamento.TipoLancamento;
 import com.example.fintrack.lancamento.TotalPorTipo;
@@ -22,9 +24,13 @@ public class RelatorioServico {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
 
     private final LancamentoRepository repositorio;
+    private final int mesesRetroativosMaximos;
+    private final Clock relogio;
 
-    public RelatorioServico(LancamentoRepository repositorio) {
+    public RelatorioServico(LancamentoRepository repositorio, FintrackPropriedades propriedades, Clock relogio) {
         this.repositorio = repositorio;
+        this.mesesRetroativosMaximos = propriedades.relatorio().mesesRetroativosMaximos();
+        this.relogio = relogio;
     }
 
     public RelatorioMensalResponse mensal(UUID usuarioId, int ano, int mes) {
@@ -36,6 +42,12 @@ public class RelatorioServico {
         }
 
         YearMonth periodo = YearMonth.of(ano, mes);
+        YearMonth maisAntigoPermitido = YearMonth.now(relogio).minusMonths(mesesRetroativosMaximos);
+        if (periodo.isBefore(maisAntigoPermitido)) {
+            throw new ParametroInvalidoException("O relatório aceita no máximo " + mesesRetroativosMaximos
+                    + " meses para trás (a partir de " + maisAntigoPermitido + ")");
+        }
+
         LocalDate inicio = periodo.atDay(1);
         LocalDate fim = periodo.atEndOfMonth();
 

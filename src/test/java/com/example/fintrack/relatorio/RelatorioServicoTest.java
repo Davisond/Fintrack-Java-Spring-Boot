@@ -7,19 +7,23 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.example.fintrack.PropriedadesDeTeste;
 import com.example.fintrack.comum.ParametroInvalidoException;
 import com.example.fintrack.lancamento.LancamentoRepository;
 import com.example.fintrack.lancamento.TipoLancamento;
@@ -77,8 +81,14 @@ class RelatorioServicoTest {
     @Mock
     private LancamentoRepository repositorio;
 
-    @InjectMocks
     private RelatorioServico servico;
+
+    @BeforeEach
+    void criarServico() {
+        // relógio parado: a regra dos meses retroativos depende de "hoje"
+        Clock hoje = Clock.fixed(Instant.parse("2026-12-13T12:00:00Z"), ZoneOffset.UTC);
+        servico = new RelatorioServico(repositorio, PropriedadesDeTeste.padrao(), hoje);
+    }
 
     @Test
     void deveMontarORelatorioComTotaisPorTipoEPorCategoria() {
@@ -106,7 +116,7 @@ class RelatorioServicoTest {
 
     @Test
     void deveDevolverZeroQuandoNaoHaLancamentosNoMes() {
-        RelatorioMensalResponse relatorio = servico.mensal(USUARIO, 2020, 1);
+        RelatorioMensalResponse relatorio = servico.mensal(USUARIO, 2026, 1);
 
         assertThat(relatorio.totalReceitas()).isEqualByComparingTo("0.00");
         assertThat(relatorio.totalDespesas()).isEqualByComparingTo("0.00");
@@ -149,6 +159,24 @@ class RelatorioServicoTest {
     void deveRejeitarAnoForaDaFaixaSemConsultarOBanco(int ano) {
         assertThatThrownBy(() -> servico.mensal(USUARIO, ano, 10))
                 .isInstanceOf(ParametroInvalidoException.class);
+
+        verifyNoInteractions(repositorio);
+    }
+
+    // hoje (relógio fixo) é 13/12/2026 e o limite é de 24 meses: o mais antigo aceito é 12/2024
+
+    @Test
+    void deveAceitarOMesNoLimiteDeMesesRetroativos() {
+        servico.mensal(USUARIO, 2024, 12);
+
+        verify(repositorio).totaisPorTipo(USUARIO, LocalDate.of(2024, 12, 1), LocalDate.of(2024, 12, 31));
+    }
+
+    @Test
+    void deveRejeitarMesAlemDoLimiteDeMesesRetroativosSemConsultarOBanco() {
+        assertThatThrownBy(() -> servico.mensal(USUARIO, 2024, 11))
+                .isInstanceOf(ParametroInvalidoException.class)
+                .hasMessageContaining("24 meses");
 
         verifyNoInteractions(repositorio);
     }

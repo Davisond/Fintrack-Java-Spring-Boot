@@ -10,12 +10,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomiz
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
+import com.example.fintrack.config.PaginacaoConfig;
 import com.example.fintrack.config.SegurancaConfig;
 
 /**
  * Para os testes {@code @WebMvcTest}:
  * <ul>
- *   <li>importa a {@link SegurancaConfig} real (as mesmas regras de produção);</li>
+ *   <li>importa a {@link SegurancaConfig} e a {@link PaginacaoConfig} reais (as mesmas regras de
+ *       produção; o {@code @WebMvcTest} não carrega classes {@code @Configuration} sozinho);</li>
  *   <li>toda requisição do MockMvc sai com um JWT cujo "sub" é {@link #ID}.</li>
  * </ul>
  * O {@code jwt()} do spring-security-test monta a autenticação direto, sem assinar nem
@@ -23,7 +25,7 @@ import com.example.fintrack.config.SegurancaConfig;
  * Use com {@code @Import(UsuarioLogadoNosTestesWeb.class)}.
  */
 @TestConfiguration(proxyBeanMethods = false)
-@Import(SegurancaConfig.class)
+@Import({ SegurancaConfig.class, PaginacaoConfig.class })
 public class UsuarioLogadoNosTestesWeb {
 
     public static final UUID ID = UUID.fromString("00000000-0000-0000-0000-0000000000d1");

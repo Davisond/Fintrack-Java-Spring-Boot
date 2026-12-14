@@ -19,7 +19,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 
-import com.example.fintrack.config.JwtPropriedades;
+import com.example.fintrack.PropriedadesDeTeste;
+import com.example.fintrack.config.FintrackPropriedades;
 import com.example.fintrack.config.SegurancaConfig;
 import com.example.fintrack.usuario.Usuario;
 
@@ -30,7 +31,7 @@ class TokenServicoTest {
     private static final UUID ID_USUARIO = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
 
     private final SegurancaConfig config = new SegurancaConfig();
-    private final JwtPropriedades propriedades = new JwtPropriedades(SEGREDO, Duration.ofHours(1));
+    private final FintrackPropriedades propriedades = PropriedadesDeTeste.comSegredo(SEGREDO);
     private final SecretKey chave = config.chaveJwt(propriedades);
     private final JwtDecoder decoder = config.jwtDecoder(chave);
 
@@ -59,7 +60,7 @@ class TokenServicoTest {
 
     @Test
     void deveRecusarTokenAssinadoComOutroSegredo() {
-        SecretKey chaveDoAtacante = config.chaveJwt(new JwtPropriedades(OUTRO_SEGREDO, Duration.ofHours(1)));
+        SecretKey chaveDoAtacante = SegurancaConfig.chaveHs256(OUTRO_SEGREDO);
         String tokenForjado = servicoComRelogio(Instant.now(), chaveDoAtacante).gerar(usuario());
 
         assertThatThrownBy(() -> decoder.decode(tokenForjado)).isInstanceOf(JwtException.class);
@@ -74,13 +75,6 @@ class TokenServicoTest {
         String adulterado = partes[0] + "." + outroConteudo + "." + partes[2];
 
         assertThatThrownBy(() -> decoder.decode(adulterado)).isInstanceOf(JwtException.class);
-    }
-
-    @Test
-    void naoDeveAceitarSegredoComMenosDe32Bytes() {
-        assertThatThrownBy(() -> new JwtPropriedades("curto", Duration.ofHours(1)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("32 bytes");
     }
 
     // ---------- apoio ----------

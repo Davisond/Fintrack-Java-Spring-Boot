@@ -47,7 +47,7 @@ class SegurancaWebTest {
     private JwtEncoder encoderDaApi;
 
     @Autowired
-    private JwtPropriedades propriedades;
+    private FintrackPropriedades propriedades;
 
     @MockitoBean
     private ContaServico servico;
@@ -84,9 +84,8 @@ class SegurancaWebTest {
 
     @Test
     void comTokenAssinadoComOutroSegredoDeveRetornar401() throws Exception {
-        SegurancaConfig config = new SegurancaConfig();
-        JwtEncoder encoderDoAtacante = config.jwtEncoder(config.chaveJwt(
-                new JwtPropriedades("segredo-que-a-api-nao-conhece-com-32-bytes-ou-mais", Duration.ofHours(1))));
+        JwtEncoder encoderDoAtacante = new SegurancaConfig().jwtEncoder(
+                SegurancaConfig.chaveHs256("segredo-que-a-api-nao-conhece-com-32-bytes-ou-mais"));
 
         mockMvc.perform(get(URL).header("Authorization", "Bearer " + token(Instant.now(), encoderDoAtacante)))
                 .andExpect(status().isUnauthorized());

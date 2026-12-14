@@ -6,7 +6,6 @@ import java.time.Clock;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -24,7 +23,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
-@EnableConfigurationProperties(JwtPropriedades.class)
 public class SegurancaConfig {
 
     @Bean
@@ -36,7 +34,9 @@ public class SegurancaConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(rotas -> rotas
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/registro", "/api/v1/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        // health (usado por orquestradores e balanceadores) e info são públicos;
+                        // /actuator/metrics cai no anyRequest() e exige token
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // todo o resto (incluindo /api/**) exige usuário autenticado
                         .anyRequest().authenticated())
@@ -48,8 +48,13 @@ public class SegurancaConfig {
 
     /** A mesma chave assina (encoder) e confere (decoder): é assim que funciona o HS256. */
     @Bean
-    public SecretKey chaveJwt(JwtPropriedades propriedades) {
-        return new SecretKeySpec(propriedades.segredo().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    public SecretKey chaveJwt(FintrackPropriedades propriedades) {
+        return chaveHs256(propriedades.jwt().segredo());
+    }
+
+    /** Monta a chave do HS256 a partir do texto do segredo (também usado nos testes). */
+    public static SecretKey chaveHs256(String segredo) {
+        return new SecretKeySpec(segredo.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 
     @Bean

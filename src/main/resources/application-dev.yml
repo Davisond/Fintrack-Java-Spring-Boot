@@ -1,0 +1,21 @@
+# Desenvolvimento (profile padrão): mostra o SQL e os logs da aplicação em DEBUG.
+
+spring:
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+
+management:
+  endpoint:
+    health:
+      # na máquina do desenvolvedor, detalhes do health sem precisar de token
+      show-details: always
+
+logging:
+  level:
+    com.example.fintrack: DEBUG
+    # SQL pelo logger (e não pelo show-sql): sai com data, nível e requestId.
+    # Os valores dos parâmetros (logger org.hibernate.orm.jdbc.bind) continuam desligados:
+    # eles mostrariam e-mails, hashes de senha e valores financeiros.
+    org.hibernate.SQL: DEBUG
