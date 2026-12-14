@@ -453,3 +453,268 @@ curl -i http://localhost:8081/api/v1/contas -H "Authorization: Bearer $TOKEN"
 Para conferir o isolamento: registrar um segundo usuário, fazer login com ele
 e pedir `GET /api/v1/contas/{id}` com o id de uma conta da Ana: a resposta é
 `404`.
+
+
+## Etapa 8: configuração e observabilidade
+
+A aplicação passou a se comportar de forma diferente em cada ambiente e a
+mostrar o que está fazendo: saúde, métricas e logs que dá para seguir
+requisição por requisição. Os arquivos novos ficam em `config/`
+(`FintrackPropriedades`, `PaginacaoConfig`), no pacote novo
+`observabilidade/` (`RequestIdFiltro`, `BancoHealthIndicator`) e em
+`src/main/resources` (um `application-*.yml` por profile).
+
+### Profiles
+O `application.yml` tem o que vale para todos os ambientes; cada profile
+acrescenta ou sobrescreve só o que muda:
+
+| Profile | Arquivo | Quando | O que muda |
+|---|---|---|---|
+| `dev` | `application-dev.yml` | padrão (`spring.profiles.default: dev`) | logs da aplicação em DEBUG, SQL no log (`org.hibernate.SQL: DEBUG`, formatado), detalhes do health sem token |
+| `test` | `application-test.yml` | testes (ativado em `src/test/resources/application.properties`) | só WARN e os logs INFO da aplicação, para a saída do build ficar legível |
+| `prod` | `application-prod.yml` | `SPRING_PROFILES_ACTIVE=prod` | logs em INFO, nenhum SQL, health sem detalhes (nem com token), Swagger desligado, erros do servidor sem stack trace nem mensagem |
+
+O SQL do `dev` sai pelo logger `org.hibernate.SQL`, e não pelo `show-sql`:
+assim ele aparece com data, nível e `requestId`, como as outras linhas. Os
+valores dos parâmetros (logger `org.hibernate.orm.jdbc.bind`) ficam
+desligados de propósito: mostrariam e-mails, hashes de senha e valores.
+
+Medido, com o mesmo `GET` e o mesmo `POST`:
+- `dev`: 11 linhas `org.hibernate.SQL` no log; health com `versaoDoSchema`,
+  espaço em disco etc.
+- `prod`: 0 linhas de SQL e 0 linhas DEBUG; health só com
+  `"status": "UP"` por componente, mesmo com token; `/swagger-ui.html` e
+  `/v3/api-docs` devolvem `404`.
+
+### Configuração tipada (`FintrackPropriedades`)
+Todas as configurações próprias da aplicação ficam num único record,
+`@ConfigurationProperties(prefix = "fintrack")`, com um record aninhado
+por assunto:
+
+```yaml
+fintrack:
+  jwt:
+    segredo: ${JWT_SECRET}
+    expiracao: 1h
+  paginacao:
+    tamanho-maximo: 100
+  relatorio:
+    meses-retroativos-maximos: 60
+```
+
+| Propriedade | Regra | Quem usa |
+|---|---|---|
+| `jwt.segredo` | `@NotBlank`, `@Size(min = 32)` | `SegurancaConfig` (chave do HS256) |
+| `jwt.expiracao` | `@NotNull`, `@DurationMin(seconds = 1)` | `TokenServico` e `AuthServico` (`expiraEmSegundos`) |
+| `paginacao.tamanho-maximo` | `@Min(1)` | `PaginacaoConfig` |
+| `relatorio.meses-retroativos-maximos` | `@Min(1)` | `RelatorioServico` |
+
+O `@Validated` confere essas anotações **na inicialização**; o `@Valid` em
+cada record aninhado faz a validação descer até os campos dele. Um valor
+inválido impede a aplicação de subir, em vez de causar erro só quando alguém
+usar a funcionalidade:
+
+```
+$ FINTRACK_PAGINACAO_TAMANHOMAXIMO=-1 java -jar target/fintrack-0.0.1-SNAPSHOT.jar
+APPLICATION FAILED TO START
+Binding to target com.example.fintrack.config.FintrackPropriedades failed:
+    Property: fintrack.paginacao.tamanhoMaximo
+    Value: "-1"
+```
+
+Decisões:
+- **O `JwtPropriedades` da Etapa 7 foi absorvido** pelo `FintrackPropriedades`
+  (`fintrack.jwt.validade` virou `fintrack.jwt.expiracao`, nome pedido pela
+  trilha). A regra dos 32 bytes passou do construtor do record para o Bean
+  Validation: como todo caractere ocupa ao menos 1 byte em UTF-8, exigir 32
+  caracteres garante os 32 bytes.
+- **Não havia `@Value` para trocar.** Desde a Etapa 7 a configuração do JWT
+  já era tipada; agora todo `fintrack.*` é (`git grep -n "@Value" -- src/main`
+  não retorna nada).
+- **O limite de página saiu do `spring.data.web.pageable.max-page-size`.** A
+  `PaginacaoConfig` declara um `PageableHandlerMethodArgumentResolverCustomizer`
+  que lê `fintrack.paginacao.tamanho-maximo`. Por declarar esse bean, ela
+  substitui o que o Spring Boot montaria a partir de `spring.data.web.pageable.*`
+  (o do Boot é `@ConditionalOnMissingBean`).
+- **Regra nova no relatório:** `GET /api/v1/relatorios/mensal` recusa (`400`)
+  meses mais antigos que `meses-retroativos-maximos` (60) antes do mês atual.
+  O "hoje" vem do `Clock` injetado, então o teste usa um relógio parado em
+  13/12/2026 e confere a fronteira: com limite de 24, 12/2024 passa e
+  11/2024 é recusado.
+- O registro (`@EnableConfigurationProperties`) fica na `FintrackApplication`.
+  Os testes de fatia (`@WebMvcTest`, `@DataJpaTest`) sempre carregam a classe
+  principal, então a configuração tipada existe neles também.
+
+### Actuator
+Expostos: `health`, `info` e `metrics`
+(`management.endpoints.web.exposure.include`).
+
+| Endpoint | Acesso | O que mostra |
+|---|---|---|
+| `/actuator/health` | público | status geral e de cada componente; detalhes só com token (`show-details: when-authorized`), ou sempre no `dev`, ou nunca no `prod` |
+| `/actuator/info` | público | nome e versão do build (goal `build-info` do `spring-boot-maven-plugin`) e versão do Java |
+| `/actuator/metrics` | **token** (401 sem) | métricas da JVM, do Tomcat, do HikariCP, das requisições HTTP e a `fintrack.lancamentos.criados` |
+
+O `health` é público porque quem o consulta são orquestradores e
+balanceadores (o `HEALTHCHECK` do Docker na Etapa 9), que não têm token. O
+`metrics` expõe números internos (uso de memória, conexões, volume de
+requisições) e fica protegido: ele cai no `anyRequest().authenticated()` do
+`SegurancaConfig`.
+
+**Health indicator customizado (`BancoHealthIndicator`):** aparece como o
+componente `banco` (nome do bean sem o sufixo `HealthIndicator`). O `db` do
+Spring Boot só testa a conexão; o `banco` consulta a
+`flyway_schema_history` e informa a versão da última migration aplicada, o
+que confirma que o schema existe e está na versão certa. Se a consulta lançar
+exceção, o `AbstractHealthIndicator` responde `DOWN`, e o status geral vira
+`DOWN` (HTTP 503).
+
+```json
+{"status":"UP","components":{"banco":{"status":"UP","details":{"versaoDoSchema":"7"}}, "db":{...}, ...}}
+```
+
+### Logs e `requestId`
+O `RequestIdFiltro` (um `OncePerRequestFilter`) roda **antes de todos os
+outros filtros** (`@Order(Ordered.HIGHEST_PRECEDENCE)`), inclusive os do
+Spring Security, e:
+1. gera um UUID para a requisição, ou reaproveita o cabeçalho `X-Request-Id`
+   enviado pelo cliente, desde que tenha só letras, números e hífen (até 64).
+   Sem esse filtro de caracteres, alguém poderia mandar uma quebra de linha e
+   forjar linhas falsas no log;
+2. coloca o id no **MDC** (*Mapped Diagnostic Context*), um mapa por thread que
+   o Logback lê ao escrever cada linha;
+3. devolve o id no cabeçalho `X-Request-Id` da resposta: quem reportar um erro
+   pode informar o id para achar os logs;
+4. no fim, escreve uma linha por requisição (método, caminho, status e
+   duração) e **remove** o id do MDC. A thread volta para o pool do Tomcat e
+   vai atender outra requisição; se o id ficasse, apareceria nos logs dela.
+
+O padrão de log ganhou o trecho `logging.pattern.correlation: "[%X{requestId:-}] "`,
+que o Spring Boot insere em toda linha. Todas as linhas de uma mesma
+requisição, de qualquer classe, saem com o mesmo id (fora de uma requisição,
+como na inicialização, o trecho sai vazio: `[]`):
+
+```
+INFO  [verificacao-etapa8b] org.hibernate.SQL                   : insert into lancamento ...
+DEBUG [verificacao-etapa8b] c.e.f.lancamento.LancamentoServico  : Lançamento criado: id=cc3f3f4b-..., tipo=DESPESA
+INFO  [verificacao-etapa8b] c.e.f.observabilidade.RequestIdFiltro : POST /api/v1/lancamentos -> 201 (44 ms)
+```
+
+**Níveis usados:** `DEBUG` para o detalhe do que o serviço fez (lançamento
+criado), `INFO` para eventos normais que vale guardar (requisição atendida,
+usuário registrado, login), `WARN` para algo esperado mas que merece atenção
+(login recusado; muitos seguidos indicam ataque), `ERROR` para falha
+inesperada (o 500 do `TratadorDeErros`).
+
+**O que nunca vai para o log:** senha, token e dados pessoais. Os logs
+registram só ids (do usuário, do lançamento) e o tipo do lançamento; nunca
+e-mail, descrição ou valor. O `RequestIdFiltro` registra só o caminho, sem a
+query string e sem cabeçalhos (o `Authorization` leva o token). Verificado:
+depois de registro, login, criação de conta, categoria e lançamento, a busca
+no log pela senha, pelo token, pelo e-mail, pela palavra `Bearer` e pela
+descrição do lançamento retornou **0 ocorrências** em todos.
+
+### Métrica `fintrack.lancamentos.criados`
+O `LancamentoServico` recebe o `MeterRegistry` do Micrometer e, a cada
+lançamento gravado, incrementa um contador com a tag `tipo` (`RECEITA` ou
+`DESPESA`). O `Counter.builder(...).register(...)` devolve o mesmo contador
+se ele já existir, então chamar a cada criação não cria contadores repetidos.
+Se a conta não existir ou for de outro usuário, a exceção sai antes do
+incremento e nada é contado.
+
+```bash
+curl -s "localhost:8081/actuator/metrics/fintrack.lancamentos.criados?tag=tipo:DESPESA" \
+  -H "Authorization: Bearer $TOKEN"
+# antes do primeiro lançamento: 404 (o contador ainda não existe)
+# depois de 1 POST: "measurements":[{"statistic":"COUNT","value":1.0}]
+```
+
+O contador conta desde que a aplicação subiu (zera ao reiniciar): é uma
+medida de ritmo, não um total histórico, que continua vindo do banco.
+
+### Graceful shutdown
+`server.shutdown: graceful` e `spring.lifecycle.timeout-per-shutdown-phase: 20s`:
+ao receber SIGTERM, a aplicação para de aceitar conexões novas, espera até
+20 segundos as requisições em andamento terminarem e só então fecha o banco.
+
+**Como foi testado:** no Windows não existe SIGTERM de verdade (o `kill` do
+Git Bash encerra o processo à força), então o jar rodou num container Linux
+(`eclipse-temurin:21-jre`) ligado ao PostgreSQL do compose. Uma requisição
+"lenta" foi simulada com `curl --limit-rate 25`, que envia o corpo do `POST`
+a 25 bytes por segundo, e o `docker stop` (que manda SIGTERM) foi dado 2
+segundos depois. Resultado:
+- a requisição lenta terminou com **`201`**, depois do SIGTERM;
+- uma requisição nova, feita durante o desligamento, foi recusada;
+- o log terminou com `GracefulShutdown : Graceful shutdown complete` e só
+  depois o fechamento do JPA e do pool de conexões.
+
+Sem o graceful, a requisição em andamento seria cortada e o cliente não
+saberia se o lançamento foi gravado. Na Etapa 9 o teste fica mais simples:
+o `docker compose stop` manda o mesmo SIGTERM.
+
+### Variáveis de ambiente
+
+| Variável | Para quê | Padrão | Obrigatória |
+|---|---|---|---|
+| `DB_PASSWORD` | senha do PostgreSQL | nenhum | sim |
+| `JWT_SECRET` | segredo que assina os tokens (mínimo 32 caracteres; gere com `openssl rand -base64 48`) | nenhum | sim |
+| `DB_NAME` | nome do banco | `fintrack` | não |
+| `DB_USER` | usuário do banco | `fintrack` | não |
+| `SPRING_PROFILES_ACTIVE` | `dev` ou `prod` | `dev` | não |
+| `SPRING_DATASOURCE_URL` | URL completa do banco (ex.: outro host ou porta) | `jdbc:postgresql://localhost:5433/${DB_NAME}` | não |
+| `FINTRACK_JWT_EXPIRACAO` | validade do token (`30m`, `1h`...) | `1h` | não |
+| `FINTRACK_PAGINACAO_TAMANHOMAXIMO` | maior `size` de página | `100` | não |
+| `FINTRACK_RELATORIO_MESESRETROATIVOSMAXIMOS` | quantos meses para trás o relatório aceita | `60` | não |
+
+As quatro primeiras podem ficar no `.env` (lido pelo
+`spring.config.import`). As demais são variáveis do sistema operacional (ou
+do `docker compose`, na Etapa 9): o Spring só converte nomes como
+`SPRING_PROFILES_ACTIVE` em `spring.profiles.active` quando eles vêm do
+ambiente do sistema, não de um arquivo.
+
+### Testes da etapa
+Total: 175 testes (eram 150); cobertura de 100% das linhas nos seis
+serviços (146 de 146).
+
+- **`FintrackPropriedadesTest`**: usa o `ApplicationContextRunner`, que sobe
+  um contexto Spring mínimo, só com a configuração tipada, em milissegundos e
+  sem banco. Valores válidos são lidos; tamanho de página `-1` ou `0`, meses
+  retroativos `-3`, expiração `-1h`, segredo curto ou ausente impedem a
+  subida (`hasFailed()`, causa `BindValidationException`).
+- **`RequestIdFiltroTest`** (unitário, com `MockHttpServletRequest`): o id
+  está no MDC durante a requisição e volta no cabeçalho; ids diferentes por
+  requisição; o id do cliente é reaproveitado quando seguro e ignorado com
+  quebra de linha, espaço, vazio ou mais de 64 caracteres; o MDC fica limpo
+  mesmo quando a requisição lança exceção.
+- **`BancoHealthIndicatorTest`** (`JdbcTemplate` mockado): `UP` com a versão
+  do schema; `DOWN` quando o banco não responde.
+- **`LancamentoServicoTest`**: o contador conta 2 despesas e 1 receita, e não
+  conta nada quando a conta é de outro usuário. O serviço passou a ser
+  montado à mão no `@BeforeEach` (e não com `@InjectMocks`), com um
+  `SimpleMeterRegistry`, um registro de métricas de verdade em memória.
+- **`RelatorioServicoTest`**: a fronteira dos meses retroativos, com relógio
+  fixo.
+- **`ObservabilidadeIntegracaoTest`** (`@SpringBootTest` + Testcontainers;
+  as rotas do Actuator não existem num `@WebMvcTest`): health público com o
+  componente `banco` e sem detalhes; com token, `versaoDoSchema` = `7`; info
+  público; metrics `401` sem token e `200` com; o contador sobe 1 depois de
+  um `POST` real; toda resposta tem `X-Request-Id`, até um `401`.
+
+**Mutação manual:** no `RelatorioServico`, `minusMonths(mesesRetroativosMaximos)`
+virou `minusMonths(mesesRetroativosMaximos + 1)` (um mês a mais aceito). O
+teste `deveRejeitarMesAlemDoLimiteDeMesesRetroativosSemConsultarOBanco` falhou;
+o código foi revertido.
+
+### Como verificar na mão
+Com o banco de pé e a aplicação rodando (o bloco **PARTE 8** do
+`requests.http` faz o mesmo pelo VS Code):
+```bash
+curl -s localhost:8081/actuator/health                        # UP, com "banco"
+curl -s localhost:8081/actuator/info                          # build e java
+curl -i localhost:8081/actuator/metrics                       # 401
+curl -i localhost:8081/api/v1/contas -H "X-Request-Id: teste-1"
+# resposta com X-Request-Id: teste-1; no log: "[teste-1] ... GET /api/v1/contas -> 401"
+
+SPRING_PROFILES_ACTIVE=prod ./mvnw spring-boot:run            # sem SQL, sem DEBUG, sem Swagger
+FINTRACK_PAGINACAO_TAMANHOMAXIMO=-1 ./mvnw spring-boot:run    # APPLICATION FAILED TO START
+```
