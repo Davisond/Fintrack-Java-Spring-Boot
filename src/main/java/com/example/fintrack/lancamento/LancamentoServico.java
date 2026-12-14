@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,22 +18,33 @@ import com.example.fintrack.comum.ParametroInvalidoException;
 import com.example.fintrack.conta.Conta;
 import com.example.fintrack.conta.ContaServico;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+
 @Service
 @Transactional(readOnly = true)
 public class LancamentoServico {
 
+    private static final Logger log = LoggerFactory.getLogger(LancamentoServico.class);
+
     private static final Set<String> CAMPOS_ORDENAVEIS = Set.of("data", "valor", "descricao", "tipo");
+
+    /** Nome da métrica no /actuator/metrics. */
+    static final String METRICA_CRIADOS = "fintrack.lancamentos.criados";
 
     private final LancamentoRepository repositorio;
     private final ContaServico contaServico;
     private final CategoriaServico categoriaServico;
+    private final MeterRegistry metricas;
 
     public LancamentoServico(LancamentoRepository repositorio,
                              ContaServico contaServico,
-                             CategoriaServico categoriaServico) {
+                             CategoriaServico categoriaServico,
+                             MeterRegistry metricas) {
         this.repositorio = repositorio;
         this.contaServico = contaServico;
         this.categoriaServico = categoriaServico;
+        this.metricas = metricas;
     }
 
     public PaginaResponse<LancamentoResponse> pesquisar(UUID usuarioId, FiltroLancamento filtro, Pageable pageable) {
@@ -63,6 +76,9 @@ public class LancamentoServico {
         Categoria categoria = categoriaServico.buscar(categoriaId);
         Lancamento salvo = repositorio.save(
                 new Lancamento(descricao, valor, data, tipo, conta, categoria));
+        contadorDeCriados(tipo).increment();
+        // só o id e o tipo: descrição e valor são dados financeiros da pessoa
+        log.debug("Lançamento criado: id={}, tipo={}", salvo.getId(), tipo);
         return LancamentoResponse.de(salvo);
     }
 
@@ -80,6 +96,17 @@ public class LancamentoServico {
     @Transactional
     public void remover(UUID usuarioId, UUID id) {
         repositorio.delete(buscar(usuarioId, id));
+    }
+
+    /**
+     * Um contador por tipo (tag "tipo" = RECEITA ou DESPESA). O register devolve o mesmo
+     * contador se ele já existir, então chamar a cada criação não cria contadores repetidos.
+     */
+    private Counter contadorDeCriados(TipoLancamento tipo) {
+        return Counter.builder(METRICA_CRIADOS)
+                .description("Lançamentos criados desde que a aplicação subiu")
+                .tag("tipo", tipo.name())
+                .register(metricas);
     }
 
     private Lancamento buscar(UUID usuarioId, UUID id) {

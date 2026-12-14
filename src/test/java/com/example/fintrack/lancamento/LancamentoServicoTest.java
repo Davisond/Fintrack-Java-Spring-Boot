@@ -15,10 +15,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -36,6 +36,8 @@ import com.example.fintrack.conta.ContaNaoEncontradaException;
 import com.example.fintrack.conta.ContaServico;
 import com.example.fintrack.usuario.Usuario;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 @ExtendWith(MockitoExtension.class)
 class LancamentoServicoTest {
 
@@ -48,8 +50,16 @@ class LancamentoServicoTest {
     @Mock
     private CategoriaServico categoriaServico;
 
-    @InjectMocks
+    /** Registro de métricas de verdade, em memória: dá para ler o valor do contador depois. */
+    private final SimpleMeterRegistry metricas = new SimpleMeterRegistry();
+
     private LancamentoServico servico;
+
+    @BeforeEach
+    void criarServico() {
+        // montado à mão (e não com @InjectMocks) porque o MeterRegistry não é um mock
+        servico = new LancamentoServico(repositorio, contaServico, categoriaServico, metricas);
+    }
 
     private static final UUID USUARIO = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
 
@@ -81,7 +91,24 @@ class LancamentoServicoTest {
     }
 
     @Test
-    void naoDeveGravarQuandoAContaNaoExisteOuEDeOutroUsuario() {
+    void deveContarLancamentosCriadosPorTipo() {
+        when(contaServico.buscar(USUARIO, contaId)).thenReturn(conta);
+        when(categoriaServico.buscar(categoriaId)).thenReturn(categoria);
+        when(repositorio.save(any(Lancamento.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        servico.criar(USUARIO, "Mercado", new BigDecimal("150.90"),
+                LocalDate.of(2026, 10, 1), TipoLancamento.DESPESA, contaId, categoriaId);
+        servico.criar(USUARIO, "Feira", new BigDecimal("40.00"),
+                LocalDate.of(2026, 10, 2), TipoLancamento.DESPESA, contaId, categoriaId);
+        servico.criar(USUARIO, "Salário", new BigDecimal("5000.00"),
+                LocalDate.of(2026, 10, 5), TipoLancamento.RECEITA, contaId, categoriaId);
+
+        assertThat(contagem(TipoLancamento.DESPESA)).isEqualTo(2.0);
+        assertThat(contagem(TipoLancamento.RECEITA)).isEqualTo(1.0);
+    }
+
+    @Test
+    void naoDeveGravarNemContarQuandoAContaNaoExisteOuEDeOutroUsuario() {
         when(contaServico.buscar(USUARIO, contaId)).thenThrow(new ContaNaoEncontradaException(contaId));
 
         assertThatThrownBy(() -> servico.criar(USUARIO, "Mercado", new BigDecimal("150.90"),
@@ -89,6 +116,11 @@ class LancamentoServicoTest {
                 .isInstanceOf(ContaNaoEncontradaException.class);
 
         verify(repositorio, never()).save(any());
+        assertThat(metricas.find(LancamentoServico.METRICA_CRIADOS).counter()).isNull();
+    }
+
+    private double contagem(TipoLancamento tipo) {
+        return metricas.get(LancamentoServico.METRICA_CRIADOS).tag("tipo", tipo.name()).counter().count();
     }
 
     @Test

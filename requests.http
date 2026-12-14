@@ -505,3 +505,53 @@ DELETE {{api}}/contas/{{contaSaldo.response.body.$.id}}
 ### 7.12 Limpeza: apagar a categoria
 # ESPERADO: 204.
 DELETE {{api}}/categorias/{{categoriaSaldo.response.body.$.id}}
+
+# =====================================================================
+# PARTE 8: OBSERVABILIDADE (Actuator, métrica e requestId)
+# Independente das partes anteriores: cria o próprio usuário.
+# =====================================================================
+
+### 8.1 Health (público)
+# ESPERADO: 200, "status": "UP" e o componente "banco" na lista.
+# No profile dev aparecem os detalhes (versaoDoSchema); no prod, só o status.
+GET {{host}}/actuator/health
+
+### 8.2 Info (público)
+# ESPERADO: 200, com "build" (nome e versão) e "java".
+GET {{host}}/actuator/info
+
+### 8.3 Metrics sem token
+# ESPERADO: 401.
+GET {{host}}/actuator/metrics
+
+### 8.4 Registrar usuário para as próximas chamadas
+# ESPERADO: 201 (ou 409 se já existir: siga para o 8.5 mesmo assim).
+POST {{api}}/auth/registro
+Content-Type: application/json
+
+{ "email": "observabilidade@exemplo.com", "senha": "senha-forte-123" }
+
+### 8.5 Login
+# ESPERADO: 200 com o token.
+# @name loginObs
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "observabilidade@exemplo.com", "senha": "senha-forte-123" }
+
+### 8.6 Metrics com token
+# ESPERADO: 200, lista de nomes de métricas.
+GET {{host}}/actuator/metrics
+Authorization: Bearer {{loginObs.response.body.$.token}}
+
+### 8.7 Contador de lançamentos criados
+# ESPERADO: 200 com "measurements" (COUNT) depois de algum POST de lançamento
+# desde que a aplicação subiu; 404 se ainda não houve nenhum.
+GET {{host}}/actuator/metrics/fintrack.lancamentos.criados
+Authorization: Bearer {{loginObs.response.body.$.token}}
+
+### 8.8 requestId escolhido pelo cliente
+# ESPERADO: 401 com o cabeçalho X-Request-Id: meu-pedido-123, e no log da
+# aplicação uma linha "[meu-pedido-123] ... GET /api/v1/contas -> 401".
+GET {{api}}/contas
+X-Request-Id: meu-pedido-123
